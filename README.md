@@ -1,24 +1,25 @@
-# TBS TRANS v5 - cara memperbarui
+# TBS TRANS v6 - cara memperbarui
 
-## A. Apps Script (backend)
-1. Buka Apps Script -> file `Code.gs` -> hapus semua isi, tempel isi `Code.gs` dari zip ini -> Simpan.
+## A. Apps Script
+1. Buka Apps Script > `Code.gs` > hapus semua isi > tempel isi `Code.gs` dari zip ini > Simpan.
 2. Deploy > Manage deployments > pensil > Version: **New version** > Deploy (alamat /exec tetap sama).
-3. Di Google Sheet: menu TBS TRANS > Siapkan database (sekali saja).
+3. Di Google Sheet: menu TBS TRANS > **Siapkan database** (wajib, untuk kolom Foto).
 
-## B. GitHub (tampilan)
-Upload 6 file ini ke repo (Add file > Upload files), timpa yang lama, lalu Commit:
-`index.html`, `manifest.json`, `sw.js`, `icon-192.png`, `icon-512.png`.
-Tunggu 1-2 menit, buka aplikasi.
+## B. GitHub (upload semua file ini, timpa yang lama, lalu Commit)
+index.html, config.js, manifest.json, sw.js, icon-192.png, icon-512.png, icon-maskable-512.png, apple-touch-icon.png
 
-## C. Pasang di HP (ikon logo)
-Chrome > menu titik tiga > **Instal aplikasi** / **Tambahkan ke layar utama**.
-Jika sudah pernah dipasang: hapus ikon lama, lalu pasang ulang agar logo baru muncul.
-Buka aplikasi 2 kali setelah update agar versi terbaru aktif.
+## C. Sambung otomatis (cukup SEKALI)
+Di GitHub buka file **config.js** > ikon pensil > isi alamat Apps Script (yang berakhiran /exec):
+
+    window.TBS_API_URL = 'https://script.google.com/macros/s/XXXX/exec';
+
+Commit. Setelah itu semua HP/komputer langsung ke halaman login, tanpa menyambungkan lagi.
+Jangan lupa: update berikutnya jangan menimpa config.js yang sudah Anda isi.
+
+## D. Pasang ulang di HP (logo baru)
+Hapus ikon lama di layar utama, buka aplikasi 2 kali, lalu Chrome > Instal aplikasi.
 
 ## Yang baru
-- Kas Admin dibagi **Hiace** dan **Elf** (+ Kas Kantor). Setor ke kantor memilih kas asal.
-  Data lama: kas "Admin" dianggap Hiace.
-- Kalender di HP: ketuk nama booking -> langsung detail (sama dengan PC).
-- Buka lebih cepat: tampilan muncul dari simpanan, data menyusul di belakang.
-- Logo di halaman login dan ikon aplikasi.
-- Tombol kembali HP: dari halaman lain ke Dashboard; di Dashboard muncul "Keluar dari aplikasi?".
+- Ketuk tanggal berjadwal -> daftar booking hari itu; ketuk nama booking -> detail; ketuk tanggal kosong -> booking baru.
+- Tombol Excel dan Setoran hanya untuk Pemilik (server juga menolak setoran dari Admin biasa).
+- Logo baru. Foto profil: menu Pengaturan > Akun saya > Ganti foto (tiap pengguna untuk dirinya sendiri).
