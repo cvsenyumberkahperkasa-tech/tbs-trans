@@ -339,6 +339,8 @@ img,canvas,svg{max-width:100%}
   #toasts{left:12px;right:12px;bottom:12px}.toast{max-width:none}
 }
 
+/* layar sentuh (HP/tablet): catatan booking di kalender tidak bisa diklik, ketukan = ketukan tanggal */
+@media (pointer:coarse){.cal .ev{pointer-events:none}}
 @media print{
   @page{margin:14mm}
   body{background:#fff!important;color:#000!important}

@@ -1,6 +1,6 @@
 // Service worker TBS TRANS: membuat aplikasi bisa dipasang & terbuka lebih cepat.
 // Data (Apps Script) TIDAK pernah disimpan di sini.
-const V = 'tbs-v6';
+const V = 'tbs-v9';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())
@@ -14,7 +14,7 @@ self.addEventListener('fetch', e => {
     e.respondWith(new Promise(res => {
       let done = false;
       const t = setTimeout(() => caches.match(r, { ignoreSearch: true }).then(c => { if (c && !done) { done = true; res(c); } }), 2500);
-      fetch(r).then(n => {
+      fetch(r, { cache: 'no-cache' }).then(n => {
         const cp = n.clone(); caches.open(V).then(c => c.put(r, cp));
         clearTimeout(t); if (!done) { done = true; res(n); }
       }).catch(() => caches.match(r, { ignoreSearch: true }).then(c => { clearTimeout(t); if (!done) { done = true; res(c || Response.error()); } }));
