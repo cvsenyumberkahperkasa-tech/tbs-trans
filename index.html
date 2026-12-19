@@ -527,8 +527,8 @@ function pay(b) {
   var st = b.status === 'Batal' ? 'Batal' : (b.tarif > 0 && paid >= b.tarif) ? 'Lunas' : paid > 0 ? 'DP' : 'Belum Bayar';
   return { paid: paid, sisa: sisa, st: st, pct: b.tarif > 0 ? Math.min(100, Math.round(paid / b.tarif * 100)) : 0, spent: IX.spent[b.id] || 0 };
 }
-function stBadge(s) { return '<span class="badge ' + ({ Booking: 'b-info', Berjalan: 'b-p', Selesai: 'b-ok', Batal: 'b-gray' }[s] || 'b-gray') + '">' + esc(s === 'Batal' ? 'Gagal' : s) + '</span>'; }
-function payBadge(p) { return '<span class="badge ' + ({ Lunas: 'b-ok', DP: 'b-warn', 'Belum Bayar': 'b-bad', Batal: 'b-gray' }[p.st]) + '">' + (p.st === 'Batal' ? 'Gagal' : p.st) + '</span>'; }
+function stBadge(s) { return '<span class="badge ' + ({ Booking: 'b-info', Berjalan: 'b-p', Selesai: 'b-ok', Batal: 'b-gray' }[s] || 'b-gray') + '">' + esc(s) + '</span>'; }
+function payBadge(p) { return '<span class="badge ' + ({ Lunas: 'b-ok', DP: 'b-warn', 'Belum Bayar': 'b-bad', Batal: 'b-gray' }[p.st]) + '">' + p.st + '</span>'; }
 function statusBadge(s) { return '<span class="badge ' + ({ Tersedia: 'b-ok', Aktif: 'b-ok', Servis: 'b-warn', Cuti: 'b-warn', Nonaktif: 'b-gray' }[s] || 'b-gray') + '">' + esc(s || '-') + '</span>'; }
 function armLabel(id) { var a = IX.arm[id]; return a ? a.nama + (a.nopol ? ' (' + a.nopol + ')' : '') : '-'; }
 function sprLabel(id) { var a = IX.spr[id]; return a ? a.nama : '-'; }
@@ -792,7 +792,7 @@ var APP_V = '1.0.0';
 /* =====================================================================
    TBS TRANS - ScriptJadwal: booking (daftar, kalender, form, detail, invoice, WA)
    ===================================================================== */
-var STATUS_TRIP = [{ v: 'Booking', l: 'Booking' }, { v: 'Berjalan', l: 'Berjalan' }, { v: 'Selesai', l: 'Selesai' }, { v: 'Batal', l: 'Gagal' }];
+var STATUS_TRIP = ['Booking', 'Berjalan', 'Selesai', 'Batal'];
 
 PAGES.jadwal = function () {
   if (!UI.cal) UI.cal = monthStart(today());
@@ -883,7 +883,7 @@ function renderCalendar(el) {
   ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].forEach(function (h) { cells += '<div class="cal-h">' + h + '</div>'; });
   for (var i = 0; i < weeks * 7; i++) {
     var d = new Date(first.getFullYear(), first.getMonth(), 1 - offset + i), ds = ymd(d), out = d.getMonth() !== first.getMonth();
-    var evs = list.filter(function (b) { return b.status !== 'Batal' && b.tglBerangkat <= ds && ds <= (b.tglKembali || b.tglBerangkat); })
+    var evs = list.filter(function (b) { return b.tglBerangkat <= ds && ds <= (b.tglKembali || b.tglBerangkat); })
       .sort(function (a, b) { return (a.jam || '').localeCompare(b.jam || ''); });
     cells += '<div class="cal-d' + (out ? ' out' : '') + (ds === t ? ' today' : '') + (evs.length ? ' has' : '') + '" data-act="cal-day" data-date="' + ds + '"><div class="n">' + d.getDate() + '</div>' +
       evs.slice(0, 3).map(function (b) { return '<div class="ev s-' + b.status + '" data-act="booking-detail" data-id="' + esc(b.id) + '" title="' + esc(b.pelanggan + ' → ' + b.tujuan) + '">' + (b.jam && b.tglBerangkat === ds ? '<span class="t">' + b.jam + ' </span>' : '') + esc(b.pelanggan) + '</div>'; }).join('') +
@@ -896,7 +896,6 @@ A['cal-day'] = function (t) {
   var ds = t.dataset.date;
   var onDay = function (b) { return b.tglBerangkat <= ds && ds <= (b.tglKembali || b.tglBerangkat); };
   var evs = S.jadwal.filter(function (b) { return b.status !== 'Batal' && onDay(b); }).sort(function (a, b) { return (a.jam || '').localeCompare(b.jam || ''); });
-  var gagal = S.jadwal.filter(function (b) { return b.status === 'Batal' && onDay(b); });
   var rows = S.armada.filter(function (a) { return a.status !== 'Nonaktif'; }).map(function (a) {
     var bk = evs.filter(function (b) { return b.armadaId === a.id; });
     var head = '<b>' + esc(a.nama) + '</b><div class="cell-sub">' + esc(a.nopol || '') + (a.kapasitas ? ' · ' + a.kapasitas + ' kursi' : '') + '</div>';
@@ -920,12 +919,9 @@ A['cal-day'] = function (t) {
   var tanpa = evs.filter(function (b) { return !IX.arm[b.armadaId]; }).map(function (b) {
     return '<div class="list-row click" style="padding-left:0;padding-right:0" data-act="booking-detail" data-id="' + esc(b.id) + '"><div class="grow"><b>' + esc(b.pelanggan) + '</b><div class="cell-sub">Belum pilih armada · ' + esc(b.tujuan || '') + '</div></div>' + stBadge(b.status) + '</div>';
   }).join('');
-  var gg = gagal.length ? '<h4 style="margin:16px 0 4px">Booking gagal</h4>' + gagal.map(function (b) {
-    return '<div class="list-row click" style="padding-left:0;padding-right:0;opacity:.75" data-act="booking-detail" data-id="' + esc(b.id) + '"><div class="grow"><b>' + esc(b.pelanggan) + '</b><div class="cell-sub">' + esc(armLabel(b.armadaId)) + ' · ' + esc(b.tujuan || '') + '</div></div>' + stBadge('Batal') + '</div>';
-  }).join('') : '';
   openModal({
     title: fd(ds, true), size: 'sm',
-    body: '<div class="hint" style="margin-bottom:8px">Pilih armada: yang <b>kosong</b> langsung dibuatkan booking baru, yang <b>sudah di-booking</b> menampilkan datanya.</div>' + (rows || '<div class="hint">Belum ada armada. Tambahkan di menu Armada.</div>') + tanpa + gg
+    body: '<div class="hint" style="margin-bottom:8px">Pilih armada: yang <b>kosong</b> langsung dibuatkan booking baru, yang <b>sudah di-booking</b> menampilkan datanya.</div>' + (rows || '<div class="hint">Belum ada armada. Tambahkan di menu Armada.</div>') + tanpa
   });
 };
 
@@ -1030,22 +1026,29 @@ function bookingDetail(id) {
       '<div class="row tot"><span>Sisa tagihan</span><span class="' + (p.sisa > 0 && b.status !== 'Batal' ? 'neg' : 'pos') + '">' + (b.status === 'Batal' ? '—' : rp(p.sisa)) + '</span></div>' +
       (p.spent ? '<div class="row" style="margin-top:6px"><span class="muted">Biaya operasional perjalanan</span><span>' + rp(p.spent) + '</span></div><div class="row"><span class="muted">Estimasi laba perjalanan</span><b>' + rp(b.tarif - p.spent) + '</b></div>' : '') + '</div>' +
       '<h4 style="margin:20px 0 6px">Transaksi terkait</h4>' + trxHtml +
-      '<div class="hint" style="margin-top:14px">Status perjalanan otomatis: <b>Booking</b> sebelum berangkat → <b>Berjalan</b> saat tanggal berangkat → <b>Selesai</b> setelah lewat tanggal &amp; jam kembali. Data booking tidak bisa dihapus; jika batal, tekan <b>Gagalkan</b> (hilang dari kalender, tetap tercatat di Daftar).</div>',
+      '<div class="hint" style="margin-top:14px">Status perjalanan otomatis: <b>Booking</b> sebelum berangkat → <b>Berjalan</b> saat tanggal berangkat → <b>Selesai</b> setelah lewat tanggal &amp; jam kembali.</div>',
     footer:
       (ed ? '<button class="btn" data-act="trx-new" data-booking="' + esc(id) + '" data-jenis="Pemasukan" data-sisa="' + p.sisa + '">' + ic('banknote') + 'Catat pembayaran</button><button class="btn" data-act="trx-new" data-booking="' + esc(id) + '" data-jenis="Pengeluaran">' + ic('receipt') + 'Catat biaya</button>' : '') +
       '<button class="btn" data-act="invoice" data-id="' + esc(id) + '">' + ic('file-text') + 'Invoice</button>' +
       (waNum(b.hp) ? '<button class="btn wa" data-act="wa" data-id="' + esc(id) + '">' + ic('message-circle') + 'WhatsApp</button>' : '') +
-      (ed ? '<button class="btn" data-act="booking-edit" data-id="' + esc(id) + '">' + ic('pencil') + 'Ubah</button>' + (b.status === 'Batal' ? '<button class="btn" data-act="booking-status" data-id="' + esc(id) + '" data-s="Aktif">' + ic('rotate-ccw') + 'Aktifkan kembali</button>' : '<button class="btn danger" data-act="booking-status" data-id="' + esc(id) + '" data-s="Batal">' + ic('ban') + 'Gagalkan</button>') : '')
+      (ed ? '<button class="btn" data-act="booking-edit" data-id="' + esc(id) + '">' + ic('pencil') + 'Ubah</button>' + (b.status === 'Batal' ? '<button class="btn" data-act="booking-status" data-id="' + esc(id) + '" data-s="Aktif">' + ic('rotate-ccw') + 'Aktifkan kembali</button>' : '<button class="btn danger" data-act="booking-status" data-id="' + esc(id) + '" data-s="Batal">' + ic('ban') + 'Batalkan</button>') + '<button class="btn danger" data-act="booking-del" data-id="' + esc(id) + '">' + ic('trash-2') + 'Hapus</button>' : '')
   });
 }
 function kv(l, v) { return '<div class="kv"><label>' + l + '</label><div>' + v + '</div></div>'; }
 
-A['booking-status'] = async function (t) {
-  var id = t.dataset.id, s = t.dataset.s, b = IX.bk[id];
-  if (s === 'Batal' && !await ask({ title: 'Gagalkan booking?', msg: 'Booking ' + b.pelanggan + ' ke ' + b.tujuan + ' akan ditandai GAGAL dan hilang dari kalender (tetap tercatat di Daftar). Armada & sopir bebas kembali.', ok: 'Gagalkan', no: 'Kembali', danger: true })) return;
+A['booking-status'] = function (t) {
+  var id = t.dataset.id, s = t.dataset.s;
   busy(t, async function () {
     var r = await api('jadwal.status', { id: id, status: s });
-    merge(r); renderPage(); bookingDetail(id); toast(s === 'Batal' ? 'Booking digagalkan' : 'Booking diaktifkan kembali');
+    merge(r); renderPage(); bookingDetail(id); toast(s === 'Batal' ? 'Booking dibatalkan' : 'Booking diaktifkan kembali');
+  });
+};
+A['booking-del'] = async function (t) {
+  var id = t.dataset.id, b = IX.bk[id];
+  if (!await ask({ title: 'Hapus booking?', msg: 'Booking ' + b.pelanggan + ' ke ' + b.tujuan + ' akan dihapus permanen.', ok: 'Hapus', danger: true })) return;
+  busy(t, async function () {
+    var r = await api('jadwal.delete', { id: id });
+    merge(r); closeModal(); renderPage(); toast('Booking dihapus');
   });
 };
 /* ---------- WhatsApp ---------- */
@@ -1098,7 +1101,7 @@ A['jadwal-export'] = function () {
   var rows = [['ID Booking', 'Tgl Berangkat', 'Jam', 'Tgl Kembali', 'Jam Kembali', 'Pelanggan', 'No HP', 'Penjemputan', 'Tujuan', 'Armada', 'Sopir', 'Total Tarif', 'Terbayar', 'Sisa', 'Status', 'Catatan']];
   filteredJadwal().forEach(function (b) {
     var p = pay(b);
-    rows.push([b.id, b.tglBerangkat, b.jam, b.tglKembali, b.jamKembali, b.pelanggan, b.hp, b.jemput, b.tujuan, armLabel(b.armadaId), sprLabel(b.sopirId), b.tarif, p.paid, p.sisa, b.status === 'Batal' ? 'Gagal' : b.status, b.catatan]);
+    rows.push([b.id, b.tglBerangkat, b.jam, b.tglKembali, b.jamKembali, b.pelanggan, b.hp, b.jemput, b.tujuan, armLabel(b.armadaId), sprLabel(b.sopirId), b.tarif, p.paid, p.sisa, b.status, b.catatan]);
   });
   exportXlsx('Jadwal Booking ' + today(), [{ name: 'Booking', rows: rows }]);
 };

@@ -1,11 +1,16 @@
-# TBS TRANS v10 (tanpa config.js, jangan ubah config.js Anda)
+# TBS TRANS v11 = v9 + Jam Kembali (hanya 2 file berubah)
 
-A. Apps Script: tempel Code.gs baru > Simpan > Deploy > Manage deployments > pensil > New version > Deploy.
-   Lalu di Google Sheet jalankan menu TBS TRANS > Siapkan database (menambah kolom "Jam Kembali" di sheet JADWAL).
-B. GitHub: upload SEMUA file lain di zip ini (timpa) > Commit.
-C. HP: buka aplikasi 2 kali (jika masih lama: hapus data situs Chrome lalu pasang ulang).
+Urutan pasang (lakukan satu per satu, cek login di antaranya):
+1. Apps Script: Code.gs > hapus isi > tempel Code.gs dari zip ini > Simpan > Deploy > Manage deployments > pensil > New version > Deploy.
+2. Google Sheet: menu TBS TRANS > Siapkan database (menambah kolom "Jam Kembali" di sheet JADWAL).
+3. GitHub: timpa index.html dari zip ini > Commit. (config.js, sw.js, ikon: tidak diubah.)
+4. Buka aplikasi 2 kali.
+
+Jika login bermasalah: tempel kembali Code.gs v9 + New version; data tidak rusak.
 
 Baru:
-- Kolom/isian Jam Kembali. Lewat jam kembali => status Selesai otomatis; booking baru di tanggal yang sama boleh mulai setelah jam kembali.
-- Berlaku juga saat booking diubah (cek bentrok memakai tanggal + jam).
-- Tombol Hapus booking dihapus. Gunakan Gagalkan: hilang dari kalender, tetap tercatat di Daftar dan di rincian tanggal (Booking gagal).
+- Isian "Jam kembali" di form booking.
+- Lewat tanggal & jam kembali => status Selesai otomatis.
+- Di tanggal yang sama, armada tampil "Kosong mulai HH:MM" dan bisa dibooking lagi mulai jam itu.
+- Cek bentrok memakai tanggal + jam (juga saat booking diubah).
+Semua hal lain sama seperti v9.
