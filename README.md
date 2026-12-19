@@ -1,6 +1,11 @@
-# TBS TRANS v9 (paket lengkap, tanpa config.js)
-1. Upload SEMUA file di zip ini ke GitHub (timpa), lalu Commit. config.js Anda jangan diubah.
-2. Tunggu 2 menit. Di HP: hapus ikon lama, Chrome > Setelan > Privasi > Hapus data penelusuran (cookie + cache), buka alamat aplikasi 2 kali, lalu pasang lagi.
-3. Code.gs sama seperti v6 (jika sudah dipasang, tidak perlu diganti).
+# TBS TRANS v10 (tanpa config.js, jangan ubah config.js Anda)
 
-Tampilan HP = v7, catatan booking di kalender tidak bisa diklik (ketuk = tanggal).
+A. Apps Script: tempel Code.gs baru > Simpan > Deploy > Manage deployments > pensil > New version > Deploy.
+   Lalu di Google Sheet jalankan menu TBS TRANS > Siapkan database (menambah kolom "Jam Kembali" di sheet JADWAL).
+B. GitHub: upload SEMUA file lain di zip ini (timpa) > Commit.
+C. HP: buka aplikasi 2 kali (jika masih lama: hapus data situs Chrome lalu pasang ulang).
+
+Baru:
+- Kolom/isian Jam Kembali. Lewat jam kembali => status Selesai otomatis; booking baru di tanggal yang sama boleh mulai setelah jam kembali.
+- Berlaku juga saat booking diubah (cek bentrok memakai tanggal + jam).
+- Tombol Hapus booking dihapus. Gunakan Gagalkan: hilang dari kalender, tetap tercatat di Daftar dan di rincian tanggal (Booking gagal).
