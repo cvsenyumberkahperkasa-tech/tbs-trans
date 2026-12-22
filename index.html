@@ -650,7 +650,7 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape') clos
 
 /* ---------- login / setup ---------- */
 function authLost() {
-  TOKEN = ''; clearCache(); try { localStorage.removeItem('tbs_token'); } catch (e) {}
+  TOKEN = ''; clearCache(); try { localStorage.removeItem('tbs_page'); localStorage.removeItem('tbs_token'); } catch (e) {}
   if (S.user) { S.user = null; toast('Sesi berakhir, silakan masuk kembali.', 'err'); renderAuth(); }
 }
 function renderAuth() {
@@ -690,7 +690,7 @@ function renderAuth() {
 A.eye = function (t) { var i = t.parentNode.querySelector('input'); i.type = i.type === 'password' ? 'text' : 'password'; };
 A.logout = async function () {
   try { await api('auth.logout'); } catch (e) {}
-  TOKEN = ''; clearCache(); try { localStorage.removeItem('tbs_token'); } catch (e) {}
+  TOKEN = ''; clearCache(); try { localStorage.removeItem('tbs_page'); localStorage.removeItem('tbs_token'); } catch (e) {}
   S.user = null; try { S.auth = await api('auth.status'); } catch (e) {} renderAuth();
 };
 
@@ -728,6 +728,12 @@ var TITLES = {
 };
 function enterApp() {
   document.body.classList.remove('menu-open');
+  try {
+    var sp = localStorage.getItem('tbs_page'), sj = localStorage.getItem('tbs_jv');
+    var ni = NAV.filter(function (n) { return n.id === sp && !(n.owner && !isOwner()); })[0];
+    if (sp && ni && PAGES[sp]) UI.page = sp;
+    if (sj === 'list' || sj === 'cal') UI.jv = sj;
+  } catch (e) {}
   var h = '';
   NAV.forEach(function (n) {
     if (n.h) { h += '<div class="nav-h">' + n.h + '</div>'; return; }
@@ -780,6 +786,7 @@ A.reload = async function (t) {
 };
 function renderPage() {
   destroyCharts();
+  try { localStorage.setItem('tbs_page', UI.page); if (UI.jv) localStorage.setItem('tbs_jv', UI.jv); } catch (e) {}
   $$('.nav a').forEach(function (a) { a.classList.toggle('on', a.dataset.p === UI.page); });
   var t = TITLES[UI.page] || ['', ''];
   $('#ttl').textContent = t[0];
@@ -821,7 +828,7 @@ PAGES.jadwal = function () {
   $('#jto').addEventListener('change', function () { UI.jf.to = this.value; renderJadwalBody(); });
   renderJadwalBody();
 };
-A.jv = function (t) { UI.jv = t.dataset.v; PAGES.jadwal(); };
+A.jv = function (t) { UI.jv = t.dataset.v; try { localStorage.setItem('tbs_jv', UI.jv); } catch (e) {} PAGES.jadwal(); };
 
 function filteredJadwal() {
   var f = UI.jf, q = f.q.trim().toLowerCase();
@@ -960,7 +967,7 @@ function bookingForm(b, presetDate, presetArm, presetJam) {
       '<div class="field full" id="avail" style="margin-top:-6px"></div>' +
       '<div class="field"><label>Total tarif (Rp)</label><input class="inp money" name="tarif" inputmode="numeric" value="' + (b.tarif || '') + '" placeholder="0"></div>' +
       '<div class="field"><label>Catatan</label><input class="inp" name="catatan" value="' + esc(b.catatan || '') + '" placeholder="Mis. setengah hari, bawa bagasi"></div>' +
-      (isNew ? '<div class="sec">Pembayaran di muka (opsional)</div><div class="field"><label>Nominal DP / bayar (Rp)</label><input class="inp money" name="bayarNominal" inputmode="numeric" placeholder="0"></div><div class="field"><label>Metode</label><select class="inp" name="bayarMetode">' + opts(METODE, 'Tunai') + '</select></div><div class="field full"><label>Uang diterima di</label><select class="inp" name="bayarKas">' + opts(KAS_OPTS, kasFromArmada(b.armadaId)) + '</select></div>' : '') +
+      (isNew ? '<div class="sec">Pembayaran di muka (opsional)</div><div class="field"><label>Nominal DP / bayar (Rp)</label><input class="inp money" name="bayarNominal" inputmode="numeric" placeholder="0"></div><div class="field"><label>Metode</label><select class="inp" name="bayarMetode">' + opts(METODE, 'Tunai') + '</select></div><div class="field full"><label>Uang diterima di</label><select class="inp" name="bayarKas">' + opts(kasOptsAll().filter(function (o) { return o.v !== 'TBS'; }), kasFromArmada(b.armadaId)) + '</select></div>' : '') +
       '</form>',
     footer: '<button class="btn" data-act="close">Batal</button><button class="btn primary" data-act="booking-save">' + ic('check') + 'Simpan</button>',
     onMount: function (ov) {
@@ -981,7 +988,7 @@ function bookingForm(b, presetDate, presetArm, presetJam) {
         icons();
       };
       ['tglBerangkat', 'jam', 'tglKembali', 'jamKembali', 'armadaId', 'sopirId', 'status'].forEach(function (n) { f.elements[n].addEventListener('change', chk); });
-      f.elements.armadaId.addEventListener('change', function () { var kb = f.elements.bayarKas; if (kb && kb.value !== 'Kantor') kb.value = kasFromArmada(f.elements.armadaId.value); });
+      f.elements.armadaId.addEventListener('change', function () { var kb = f.elements.bayarKas; if (kb && kb.value !== 'Kantor' && kb.value.indexOf('K:') !== 0) kb.value = kasFromArmada(f.elements.armadaId.value); });
       f.elements.tglBerangkat.addEventListener('change', function () { if (!f.elements.tglKembali.value || f.elements.tglKembali.value < this.value) f.elements.tglKembali.value = this.value; chk(); });
       f.elements.pelanggan.addEventListener('change', function () {
         var p = IX.pel[this.value.trim().toLowerCase()];
@@ -1187,8 +1194,10 @@ PAGES.dashboard = function () {
     '<div class="grid g4">' +
     kpi('ok', 'trending-up', 'Pemasukan ' + BULAN[pd(t).getMonth()], rp(inC), delta(inC, inP) + '<span>vs bulan lalu</span>') +
     kpi('bad', 'trending-down', 'Pengeluaran', rp(outC), delta(outC, outP, true) + '<span>vs bulan lalu</span>') +
-    kpi('warn', 'hand-coins', 'Uang di Admin (belum disetor)', rp(kas.adminTotal), '<span>Hiace ' + rp(kas.hiace) + ' · Elf ' + rp(kas.elf) + '</span>' + (isOwner() ? '<button class="btn sm" data-act="setor-new">Setor</button>' : '')) +
-    kpi('', 'landmark', 'Kas Kantor', rp(kas.kantor), '<span>' + trips.length + ' trip bulan ini · omzet ' + rp(sumBy(trips, function (b) { return b.tarif; })) + '</span>') +
+    kpi('warn', 'hand-coins', 'Uang di Admin (belum disetor)', rp(kas.adminTotal), '<span>Hiace ' + rp(kas.hiace) + ' · Elf ' + rp(kas.elf) + '</span>' + (canEdit() ? '<button class="btn sm" data-act="setor-new">Setor</button>' : '')) +
+    kpi('', 'vault', 'Kas TBS', rp(kas.tbs), '<span>Kas Kantor ' + rp(kas.kantor) + '</span>' + (canEdit() ? '<button class="btn sm" data-act="setor-new" data-box="K">Setor</button>' : '')) +
+    kpi('', 'landmark', 'Kas Kantor', rp(kas.kantor), '<span>per armada, belum disetor ke TBS</span>') +
+    kpi('', 'bus', 'Trip bulan ini', String(trips.length), '<span>omzet ' + rp(sumBy(trips, function (b) { return b.tarif; })) + '</span>') +
     '</div>' +
     '<div class="grid g3 mt"><div class="card"><div class="card-h"><h3>Keberangkatan 7 hari ke depan</h3><span class="grow"></span><button class="btn sm ghost" data-act="go" data-p="jadwal">Semua</button></div>' + upHtml + '</div>' +
     '<div class="card"><div class="card-h"><h3>Status armada hari ini</h3></div>' + fleet + '</div>' +
@@ -1204,36 +1213,65 @@ A['clear-stale'] = function () { UI.jf.stale = false; PAGES.jadwal(); };
    Data lama: kas "Admin" dianggap Hiace; kas kosong dianggap Kantor. */
 var KAS_BOX = ['Hiace', 'Elf'];
 function kasOf(t) {
-  if (t.jenis === 'Setoran') return t.kas === 'Elf' ? 'Elf' : 'Hiace';
-  if (t.kas === 'Elf') return 'Elf';
-  if (t.kas === 'Hiace' || t.kas === 'Admin') return 'Hiace';
+  var k = t.kas || '';
+  if (k === 'TBS' || k.indexOf('K:') === 0) return k;
+  if (t.jenis === 'Setoran') return k === 'Kantor' ? 'Kantor' : (k === 'Elf' ? 'Elf' : 'Hiace');
+  if (k === 'Elf') return 'Elf';
+  if (k === 'Hiace' || k === 'Admin') return 'Hiace';
   return 'Kantor';
 }
+function tujuanOf(t) { return t.kasTujuan || 'Kantor'; }
 function kasFromArmada(id) {
   var a = S.armada.filter(function (x) { return x.id === id; })[0];
   return a && /elf/i.test(a.nama + ' ' + (a.jenis || '')) ? 'Elf' : 'Hiace';
 }
-var KAS_OPTS = [{ v: 'Hiace', l: 'Kas Admin Hiace' }, { v: 'Elf', l: 'Kas Admin Elf' }, { v: 'Kantor', l: 'Kas Kantor (langsung kantor)' }];
+function boxLabel(b) {
+  if (b === 'Hiace') return 'Kas Admin Hiace';
+  if (b === 'Elf') return 'Kas Admin Elf';
+  if (b === 'TBS') return 'Kas TBS';
+  if (b === 'Kantor') return 'Kas Kantor (umum)';
+  if (b.indexOf('K:') === 0) {
+    var a = S.armada.filter(function (x) { return x.id === b.slice(2); })[0];
+    return 'Kas Kantor – ' + (a ? a.nama : b.slice(2));
+  }
+  return 'Kas ' + b;
+}
+function kantorKeys() {
+  var keys = S.armada.map(function (a) { return 'K:' + a.id; });
+  var bal = kasInfo().bal;
+  Object.keys(bal).forEach(function (k) { if (k.indexOf('K:') === 0 && keys.indexOf(k) < 0 && bal[k]) keys.push(k); });
+  if (bal.Kantor || S.keuangan.some(function (t) { return kasOf(t) === 'Kantor' || (t.jenis === 'Setoran' && tujuanOf(t) === 'Kantor'); })) keys.unshift('Kantor');
+  return keys;
+}
+function kasOptsAll() {
+  var o = [{ v: 'Hiace', l: 'Kas Admin Hiace' }, { v: 'Elf', l: 'Kas Admin Elf' }];
+  S.armada.forEach(function (a) { o.push({ v: 'K:' + a.id, l: 'Kas Kantor – ' + a.nama }); });
+  o.push({ v: 'Kantor', l: 'Kas Kantor (umum)' }, { v: 'TBS', l: 'Kas TBS' });
+  return o;
+}
 function kasInfo() {
-  var k = { Hiace: 0, Elf: 0, kantor: 0 };
+  var bal = { Hiace: 0, Elf: 0, Kantor: 0, TBS: 0 };
+  var add = function (b, n) { bal[b] = (bal[b] || 0) + n; };
   S.keuangan.forEach(function (t) {
     var n = t.nominal, box = kasOf(t);
-    if (t.jenis === 'Setoran') { k[box] -= n; k.kantor += n; return; }
-    var sg = t.jenis === 'Pemasukan' ? 1 : -1;
-    if (box === 'Kantor') k.kantor += sg * n; else k[box] += sg * n;
+    if (t.jenis === 'Setoran') { add(box, -n); add(tujuanOf(t), n); return; }
+    add(box, (t.jenis === 'Pemasukan' ? 1 : -1) * n);
   });
-  return { hiace: k.Hiace, elf: k.Elf, adminTotal: k.Hiace + k.Elf, kantor: k.kantor };
+  var kt = 0; Object.keys(bal).forEach(function (k) { if (k === 'Kantor' || k.indexOf('K:') === 0) kt += bal[k]; });
+  return { hiace: bal.Hiace, elf: bal.Elf, adminTotal: bal.Hiace + bal.Elf, kantor: kt, tbs: bal.TBS, bal: bal };
 }
 function kasCards() {
   var k = kasInfo();
   var card = function (cls, icon, lbl, val, btn) {
     return '<div class="card kpi ' + cls + '"><div style="display:flex;gap:12px;align-items:center"><div class="ico">' + ic(icon) + '</div><div class="grow" style="flex:1"><div class="lbl" style="margin:0">' + lbl + '</div><div class="val">' + rp(val) + '</div></div></div>' + (btn || '') + '</div>';
   };
-  var sb = function (box) { return isOwner() ? '<button class="btn primary" style="margin-top:10px;width:100%" data-act="setor-new" data-box="' + box + '">' + ic('arrow-right-left') + 'Setor ke kantor</button>' : ''; };
+  var sb = function (box, txt) { return canEdit() ? '<button class="btn primary" style="margin-top:10px;width:100%" data-act="setor-new" data-box="' + esc(box) + '">' + ic('arrow-right-left') + txt + '</button>' : ''; };
+  var kk = kantorKeys().map(function (b) { return card('', 'landmark', boxLabel(b), k.bal[b] || 0, sb(b, 'Setor ke TBS')); }).join('');
   return '<div class="grid g3" style="margin-bottom:16px">' +
-    card('warn', 'bus', 'Kas Admin Hiace (belum disetor)', k.hiace, sb('Hiace')) +
-    card('warn', 'bus-front', 'Kas Admin Elf (belum disetor)', k.elf, sb('Elf')) +
-    card('', 'landmark', 'Kas Kantor', k.kantor, '<div class="hint" style="margin-top:10px">Total uang (admin + kantor): <b>' + rp(k.adminTotal + k.kantor) + '</b></div>') + '</div>';
+    card('warn', 'bus', 'Kas Admin Hiace (belum disetor)', k.hiace, sb('Hiace', 'Setor ke kantor')) +
+    card('warn', 'bus-front', 'Kas Admin Elf (belum disetor)', k.elf, sb('Elf', 'Setor ke kantor')) +
+    kk +
+    card('ok', 'vault', 'Kas TBS', k.tbs, sb('TBS', 'Setor ke TBS') + '<div class="hint" style="margin-top:10px">Total semua uang: <b>' + rp(k.adminTotal + k.kantor + k.tbs) + '</b></div>') + '</div>';
 }
 
 /* ================= KEUANGAN ================= */
@@ -1257,7 +1295,7 @@ PAGES.keuangan = function () {
     periodControl('kf') +
     '<select class="inp sm" id="kjenis">' + opts([{ v: 'Pemasukan', l: 'Pemasukan' }, { v: 'Pengeluaran', l: 'Pengeluaran' }, { v: 'Setoran', l: 'Setoran ke kantor' }], f.jenis, 'Semua jenis') + '</select><span class="grow"></span>' +
     (isOwner() ? '<button class="btn" data-act="keu-export">' + ic('download') + '<span class="hide-m">Excel</span></button>' : '') +
-    (isOwner() ? '<button class="btn" data-act="setor-new">' + ic('arrow-right-left') + 'Setoran</button>' : '') +
+    (canEdit() ? '<button class="btn" data-act="setor-new">' + ic('arrow-right-left') + 'Setoran</button>' : '') +
     (canEdit() ? '<button class="btn primary" data-act="trx-new">' + ic('plus') + 'Transaksi</button>' : '') + '</div><div id="kbody"></div>';
   $('#kq').addEventListener('input', debounce(function () { UI.kf.q = this.value; renderKeuBody(); }.bind($('#kq')), 150));
   $('#kjenis').addEventListener('change', function () { UI.kf.jenis = this.value; renderKeuBody(); });
@@ -1270,7 +1308,7 @@ function renderKeuBody() {
     var b = IX.bk[x.bookingId], inn = x.jenis === 'Pemasukan', stor = x.jenis === 'Setoran';
     return '<tr><td class="nowrap">' + fd(x.tanggal) + '</td><td><span class="badge ' + (stor ? 'b-p' : inn ? 'b-ok' : 'b-bad') + '">' + esc(x.kategori) + '</span><div class="cell-sub" style="margin-top:3px">' + esc(x.keterangan) + '</div></td>' +
       '<td>' + (b ? '<a href="#" data-act="booking-detail" data-id="' + esc(b.id) + '"><b>' + esc(b.pelanggan) + '</b></a><div class="cell-sub">' + esc(b.tujuan) + '</div>' : '<span class="muted">—</span>') + '</td>' +
-      '<td>' + esc(x.metode) + '<div class="cell-sub">' + (stor ? 'Kas ' + kasOf(x) + ' → Kantor' : 'Kas ' + kasOf(x)) + '</div></td><td class="cell-sub">' + esc(x.admin) + '</td>' +
+      '<td>' + esc(x.metode) + '<div class="cell-sub">' + (stor ? boxLabel(kasOf(x)) + ' → ' + boxLabel(tujuanOf(x)) : boxLabel(kasOf(x))) + '</div></td><td class="cell-sub">' + esc(x.admin) + '</td>' +
       '<td class="num ' + (stor ? '' : inn ? 'pos' : 'neg') + '"><b>' + (stor ? '' : inn ? '+' : '−') + rp(x.nominal).replace('-', '') + '</b></td>' +
       '<td class="nowrap right">' + (canEdit() ? '<button class="btn sm icon ghost" data-act="trx-edit" data-id="' + esc(x.id) + '" title="Ubah">' + ic('pencil') + '</button>' : '') + (isOwner() ? '<button class="btn sm icon ghost danger" data-act="trx-del" data-id="' + esc(x.id) + '" title="Hapus">' + ic('trash-2') + '</button>' : '') + '</td></tr>';
   }).join('');
@@ -1311,7 +1349,7 @@ function trxForm(x, backTo) {
       '<div class="field"><label>Kategori <em>*</em></label><input class="inp" name="kategori" list="dl-kat" required value="' + esc(x.kategori || '') + '" placeholder="Pilih / ketik kategori" autocomplete="off"><datalist id="dl-kat"></datalist></div>' +
       '<div class="field"><label>Nominal (Rp) <em>*</em></label><input class="inp money" name="nominal" inputmode="numeric" required value="' + (x.nominal || '') + '"></div>' +
       '<div class="field full"><label>Terkait booking (opsional)</label><select class="inp" name="bookingId">' + opts(bks, x.bookingId, '— Tidak terkait booking —') + '</select></div>' +
-      '<div class="field"><label id="kas-lbl">Uang diterima di</label><select class="inp" name="kas">' + opts(KAS_OPTS, x.id ? kasOf(x) : (x.kas || 'Hiace')) + '</select></div>' +
+      '<div class="field"><label id="kas-lbl">Uang diterima di</label><select class="inp" name="kas">' + opts(kasOptsAll(), x.id ? kasOf(x) : (x.kas || 'Hiace')) + '</select></div>' +
       '<div class="field"><label>Metode</label><select class="inp" name="metode">' + opts(METODE, x.metode || 'Tunai') + '</select></div>' +
       '<div class="field full"><label>Keterangan</label><input class="inp" name="keterangan" value="' + esc(x.keterangan || '') + '" placeholder="Catatan singkat"></div></form>',
     footer: '<button class="btn" data-act="close">Batal</button><button class="btn primary" data-act="trx-save">' + ic('check') + 'Simpan</button>',
@@ -1340,13 +1378,20 @@ function setoranForm(x) {
   var names = (S.petugas || []).slice();
   if (x.admin && names.indexOf(x.admin) < 0) names.push(x.admin);
   if (names.indexOf(me) < 0) names.push(me);
-  var box0 = x.id ? kasOf(x) : (x.kas || (k.hiace >= k.elf ? 'Hiace' : 'Elf'));
-  var saldoOf = function (b) { return b === 'Elf' ? k.elf : k.hiace; };
+  var kk = kantorKeys();
+  var srcOpts = [{ v: 'Hiace', l: 'Kas Admin Hiace' }, { v: 'Elf', l: 'Kas Admin Elf' }].concat(kk.map(function (b) { return { v: b, l: boxLabel(b) }; }));
+  var isAdm = function (b) { return b === 'Hiace' || b === 'Elf'; };
+  var src0 = x.id ? kasOf(x) : (x.kas && x.kas !== 'TBS' && x.kas !== 'K' ? x.kas : (x.kas === 'TBS' || x.kas === 'K' ? (kk.filter(function (b) { return (k.bal[b] || 0) > 0; })[0] || kk[0] || 'Hiace') : (k.hiace >= k.elf ? 'Hiace' : 'Elf')));
+  var dst0 = x.id ? tujuanOf(x) : '';
+  var dstOpts = function (src) {
+    return isAdm(src) ? kk.map(function (b) { return { v: b, l: boxLabel(b) }; }) : [{ v: 'TBS', l: 'Kas TBS' }];
+  };
   openModal({
-    title: x.id ? 'Ubah Setoran' : 'Setor ke Kantor', size: 'sm', sticky: true,
+    title: x.id ? 'Ubah Setoran' : 'Setor Uang', size: 'sm', sticky: true,
     body: '<form id="stor-form" class="form"><input type="hidden" name="id" value="' + esc(x.id || '') + '">' +
-      '<div class="field full"><label>Setor dari kas <em>*</em></label><select class="inp" name="kas">' + opts([{ v: 'Hiace', l: 'Kas Admin Hiace' }, { v: 'Elf', l: 'Kas Admin Elf' }], box0) + '</select><div class="hint" id="stor-hint"></div></div>' +
-      '<div class="field full"><label>Admin yang menyetor <em>*</em></label><select class="inp" name="admin">' + opts(names.map(function (n) { return { v: n, l: n }; }), x.admin || me) + '</select></div>' +
+      '<div class="field full"><label>Setor dari kas <em>*</em></label><select class="inp" name="kas">' + opts(srcOpts, src0) + '</select><div class="hint" id="stor-hint"></div></div>' +
+      '<div class="field full"><label>Ke kas <em>*</em></label><select class="inp" name="kasTujuan"></select></div>' +
+      '<div class="field full"><label>Yang menyetor <em>*</em></label><select class="inp" name="admin">' + opts(names.map(function (n) { return { v: n, l: n }; }), x.admin || me) + '</select></div>' +
       '<div class="field"><label>Tanggal <em>*</em></label><input class="inp" type="date" name="tanggal" required value="' + esc(x.tanggal) + '"></div>' +
       '<div class="field"><label>Metode</label><select class="inp" name="metode">' + opts(['Tunai', 'Transfer'], x.metode || 'Tunai') + '</select></div>' +
       '<div class="field full"><label>Jumlah setoran (Rp) <em>*</em></label><input class="inp money" name="nominal" inputmode="numeric" required value="' + (x.nominal || '') + '"></div>' +
@@ -1354,12 +1399,22 @@ function setoranForm(x) {
     footer: '<button class="btn" data-act="close">Batal</button><button class="btn primary" data-act="stor-save">' + ic('check') + 'Simpan setoran</button>',
     onMount: function (ov) {
       var f = $('#stor-form', ov);
+      var fillDst = function (keep) {
+        var src = f.elements.kas.value, o = dstOpts(src);
+        var pick = keep && o.some(function (q) { return q.v === keep; }) ? keep : (isAdm(src) ? (o.some(function (q) { return q.v === 'K:' + preArm(src); }) ? 'K:' + preArm(src) : (o[0] && o[0].v)) : 'TBS');
+        f.elements.kasTujuan.innerHTML = opts(o, pick);
+      };
+      var preArm = function (src) {
+        var a = S.armada.filter(function (q) { return kasFromArmada(q.id) === src; })[0];
+        return a ? a.id : '';
+      };
       var upd = function (setVal) {
-        var s = saldoOf(f.elements.kas.value);
-        $('#stor-hint', ov).innerHTML = 'Uang di Kas ' + esc(f.elements.kas.value) + ' yang belum disetor: <b>' + rp(s) + '</b>';
+        var src = f.elements.kas.value, s = k.bal[src] || 0;
+        $('#stor-hint', ov).innerHTML = 'Saldo ' + esc(boxLabel(src)) + ': <b>' + rp(s) + '</b>';
         if (setVal && s > 0 && !x.id) { f.elements.nominal.value = Number(s).toLocaleString('id-ID'); }
       };
-      f.elements.kas.addEventListener('change', function () { upd(true); }); upd(true);
+      f.elements.kas.addEventListener('change', function () { fillDst(); upd(true); });
+      fillDst(dst0); upd(true);
     }
   });
 }
@@ -1367,7 +1422,7 @@ A['stor-save'] = function (btn) {
   var f = $('#stor-form'); if (!f.reportValidity()) return;
   var d = fv(f);
   busy(btn, async function () {
-    var r = await api('keuangan.save', { record: { id: d.id, jenis: 'Setoran', tanggal: d.tanggal, nominal: d.nominal, metode: d.metode, keterangan: d.keterangan, admin: d.admin, kas: d.kas } });
+    var r = await api('keuangan.save', { record: { id: d.id, jenis: 'Setoran', tanggal: d.tanggal, nominal: d.nominal, metode: d.metode, keterangan: d.keterangan, admin: d.admin, kas: d.kas, kasTujuan: d.kasTujuan } });
     merge(r); closeModal(); renderPage(); toast('Setoran tercatat');
   });
 };
@@ -1379,7 +1434,7 @@ A['trx-del'] = async function (t) {
 
 /* ================= LAPORAN ================= */
 PCHOOK.lap = function () { PAGES.laporan(); };
-var LAP_TABS = [['labarugi', 'Laba Rugi'], ['bukukas', 'Buku Kas'], ['kas', 'Kas Hiace, Elf & Kantor'], ['piutang', 'Piutang'], ['armada', 'Per Armada'], ['sopir', 'Per Sopir'], ['pelanggan', 'Per Pelanggan'], ['bulanan', 'Rekap Bulanan']];
+var LAP_TABS = [['labarugi', 'Laba Rugi'], ['bukukas', 'Buku Kas'], ['kas', 'Semua Kas'], ['piutang', 'Piutang'], ['armada', 'Per Armada'], ['sopir', 'Per Sopir'], ['pelanggan', 'Per Pelanggan'], ['bulanan', 'Rekap Bulanan']];
 var C = {
   t: function (x) { return { t: x }; }, n: function (x) { return { t: x, n: 1 }; }, m: function (x) { return { t: x, n: 1, m: 1 }; }
 };
@@ -1415,19 +1470,22 @@ var REP = {
   },
   kas: function (r) {
     var k = kasInfo();
-    var rows = KAS_BOX.map(function (b) {
-      var terima = 0, biaya = 0, setor = 0;
+    var boxes = ['Hiace', 'Elf'].concat(kantorKeys(), ['TBS']);
+    var rows = boxes.map(function (b) {
+      var masuk = 0, keluar = 0, setIn = 0, setOut = 0;
       S.keuangan.forEach(function (t) {
-        if (kasOf(t) !== b || !inR(t.tanggal, r)) return;
-        if (t.jenis === 'Setoran') setor += t.nominal; else if (t.jenis === 'Pemasukan') terima += t.nominal; else biaya += t.nominal;
+        if (!inR(t.tanggal, r)) return;
+        if (t.jenis === 'Setoran') { if (kasOf(t) === b) setOut += t.nominal; if (tujuanOf(t) === b) setIn += t.nominal; return; }
+        if (kasOf(t) !== b) return;
+        if (t.jenis === 'Pemasukan') masuk += t.nominal; else keluar += t.nominal;
       });
-      return ['Kas Admin ' + b, terima, biaya, setor, b === 'Elf' ? k.elf : k.hiace];
+      return [boxLabel(b), masuk, keluar, setIn, setOut, k.bal[b] || 0];
     });
     var st = S.keuangan.filter(function (t) { return t.jenis === 'Setoran' && inR(t.tanggal, r); }).sort(function (a, b) { return a.tanggal.localeCompare(b.tanggal); });
+    var tot = function (i) { return sumBy(rows, function (x) { return x[i]; }); };
     return [
-      { h: 'Kas Admin Hiace & Elf', note: 'Kolom "Belum disetor" dihitung dari seluruh transaksi sampai hari ini (tidak dibatasi periode).', cols: [C.t('Kas'), C.m('Diterima dari pelanggan'), C.m('Biaya dibayar'), C.m('Disetor ke kantor'), C.m('Belum disetor')], rows: rows, foot: ['Total', sumBy(rows, function (x) { return x[1]; }), sumBy(rows, function (x) { return x[2]; }), sumBy(rows, function (x) { return x[3]; }), k.adminTotal] },
-      { h: 'Ringkasan kas', cols: [C.t('Keterangan'), C.m('Nilai')], rows: [['Uang di Kas Hiace (belum disetor)', k.hiace], ['Uang di Kas Elf (belum disetor)', k.elf], ['Kas kantor', k.kantor], ['Total uang (admin + kantor)', k.adminTotal + k.kantor]] },
-      { h: 'Riwayat setoran', cols: [C.t('Tanggal'), C.t('Dari kas'), C.t('Penyetor'), C.m('Jumlah')], rows: st.map(function (t) { return [fd(t.tanggal), 'Kas ' + kasOf(t), t.admin, t.nominal]; }), foot: ['', '', 'Total setoran', sumBy(st, function (t) { return t.nominal; })] }
+      { h: 'Semua kas (Admin, Kantor per armada, TBS)', note: 'Kolom "Saldo" dihitung dari seluruh transaksi sampai hari ini (tidak dibatasi periode).', cols: [C.t('Kas'), C.m('Pemasukan'), C.m('Pengeluaran'), C.m('Setoran masuk'), C.m('Setoran keluar'), C.m('Saldo')], rows: rows, foot: ['Total', tot(1), tot(2), tot(3), tot(4), tot(5)] },
+      { h: 'Riwayat setoran', cols: [C.t('Tanggal'), C.t('Dari kas'), C.t('Ke kas'), C.t('Penyetor'), C.m('Jumlah')], rows: st.map(function (t) { return [fd(t.tanggal), boxLabel(kasOf(t)), boxLabel(tujuanOf(t)), t.admin, t.nominal]; }), foot: ['', '', '', 'Total setoran', sumBy(st, function (t) { return t.nominal; })] }
     ];
   },
   piutang: function () {

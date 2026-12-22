@@ -1,6 +1,6 @@
 // Service worker TBS TRANS: membuat aplikasi bisa dipasang & terbuka lebih cepat.
 // Data (Apps Script) TIDAK pernah disimpan di sini.
-const V = 'tbs-v15';
+const V = 'tbs-v16';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())
