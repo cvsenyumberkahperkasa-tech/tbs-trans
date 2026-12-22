@@ -1278,6 +1278,23 @@ function kasCards() {
     group('ok', 'vault', 'Kas TBS', k.tbs, tbs, '<div class="hint" style="padding:8px 14px">Total semua uang: <b>' + rp(k.adminTotal + k.kantor + k.tbs) + '</b></div>') + '</div>';
 }
 /* ---- rincian kotak dashboard ---- */
+A['chip-detail'] = function (t) {
+  var g = t.dataset.g, list = filteredKeu().filter(function (x) { return x.jenis !== 'Setoran'; });
+  var agg = {};
+  list.forEach(function (x) {
+    var b = IX.bk[x.bookingId], a = b ? S.armada.filter(function (q) { return q.id === b.armadaId; })[0] : null;
+    var key = a ? a.nama : 'Umum (tidak terkait armada)';
+    var o = agg[key] = agg[key] || { m: 0, k: 0, n: 0 };
+    o.n++; if (x.jenis === 'Pemasukan') o.m += x.nominal; else o.k += x.nominal;
+  });
+  var names = Object.keys(agg).sort(function (a, b) { return (agg[b].m + agg[b].k) - (agg[a].m + agg[a].k); });
+  var title = { in: 'Pemasukan per armada', out: 'Pengeluaran per armada', laba: 'Selisih (laba kas) per armada', n: 'Jumlah transaksi per armada' }[g];
+  var val = function (o) { return g === 'in' ? o.m : g === 'out' ? o.k : g === 'laba' ? o.m - o.k : o.n; };
+  var fmt = function (v) { return g === 'n' ? nf(v) : rp(v); };
+  var tot = names.reduce(function (s_, n) { return s_ + val(agg[n]); }, 0);
+  var rows = names.map(function (n) { var v = val(agg[n]); return '<div class="list-row"><div class="grow"><div class="cell-main ellip">' + esc(n) + '</div></div><b class="' + (g === 'out' || (g === 'laba' && v < 0) ? 'neg' : g === 'in' ? 'pos' : '') + '">' + fmt(v) + '</b></div>'; }).join('');
+  openModal({ title: title, body: (names.length ? rows + '<div class="list-row"><div class="grow"><b>Total</b></div><b>' + fmt(tot) + '</b></div>' : emptyState('inbox', 'Belum ada transaksi', '')) + '<div class="hint" style="margin-top:8px">Sesuai filter periode yang sedang dipilih. Setoran tidak dihitung.</div>', footer: '<button class="btn" data-act="close">Tutup</button>' });
+};
 A['kpi-detail'] = function (t) {
   var g = t.dataset.g, k = kasInfo(), today_ = today(), ms = monthStart(today_), me = monthEnd(today_);
   var title = '', rowsH = '', list = [];
@@ -1337,7 +1354,7 @@ PAGES.keuangan = function () {
   $('#view').innerHTML = kasCards() +
     '<div class="toolbar"><div class="search">' + ic('search') + '<input class="inp" id="kq" placeholder="Cari kategori, keterangan, pelanggan…" value="' + esc(f.q) + '"></div>' +
     periodControl('kf') +
-    '<select class="inp sm" id="kjenis">' + opts([{ v: 'Pemasukan', l: 'Pemasukan' }, { v: 'Pengeluaran', l: 'Pengeluaran' }, { v: 'Setoran', l: 'Setoran ke kantor' }], f.jenis, 'Semua jenis') + '</select><span class="grow"></span>' +
+    '<select class="inp sm" id="kjenis">' + opts([{ v: 'Pemasukan', l: 'Pemasukan' }, { v: 'Pengeluaran', l: 'Pengeluaran' }, { v: 'Setoran', l: 'Setoran' }], f.jenis, 'Semua jenis') + '</select><span class="grow"></span>' +
     (isOwner() ? '<button class="btn" data-act="keu-export">' + ic('download') + '<span class="hide-m">Excel</span></button>' : '') +
     (canEdit() ? '<button class="btn" data-act="setor-new">' + ic('arrow-right-left') + 'Setoran</button>' : '') +
     (canEdit() ? '<button class="btn primary" data-act="trx-new">' + ic('plus') + 'Transaksi</button>' : '') + '</div><div id="kbody"></div>';
@@ -1361,7 +1378,7 @@ function renderKeuBody() {
     return '<div class="mcard" ' + (canEdit() ? 'data-act="trx-edit" data-id="' + esc(x.id) + '"' : '') + '><div class="r"><b>' + esc(x.kategori) + '</b><b class="' + (stor ? '' : inn ? 'pos' : 'neg') + '">' + (stor ? '' : inn ? '+' : '−') + rp(x.nominal).replace('-', '') + '</b></div><div class="cell-sub">' + fd(x.tanggal) + ' · ' + (stor ? 'Setoran ' + esc(x.admin) : esc(x.metode) + ' · ' + 'Kas ' + kasOf(x)) + (b ? ' · ' + esc(b.pelanggan) : '') + (x.keterangan ? ' · ' + esc(x.keterangan) : '') + '</div></div>';
   }).join('');
   $('#kbody').innerHTML =
-    '<div class="summary"><div class="chip"><span class="muted">Pemasukan</span><b class="pos">' + rp(masuk) + '</b></div><div class="chip"><span class="muted">Pengeluaran</span><b class="neg">' + rp(keluar) + '</b></div><div class="chip"><span class="muted">Selisih (laba kas)</span><b class="' + (masuk - keluar < 0 ? 'neg' : '') + '">' + rp(masuk - keluar) + '</b></div><div class="chip"><span class="muted">Setoran ke kantor</span><b>' + rp(setor) + '</b></div><div class="chip"><span class="muted">Jumlah transaksi</span><b>' + nf(list.length) + '</b></div></div>' +
+    '<div class="summary"><div class="chip click" data-act="chip-detail" data-g="in" style="cursor:pointer"><span class="muted">Pemasukan</span><b class="pos">' + rp(masuk) + '</b></div><div class="chip click" data-act="chip-detail" data-g="out" style="cursor:pointer"><span class="muted">Pengeluaran</span><b class="neg">' + rp(keluar) + '</b></div><div class="chip click" data-act="chip-detail" data-g="laba" style="cursor:pointer"><span class="muted">Selisih (laba kas)</span><b class="' + (masuk - keluar < 0 ? 'neg' : '') + '">' + rp(masuk - keluar) + '</b></div><div class="chip click" data-act="chip-detail" data-g="n" style="cursor:pointer"><span class="muted">Jumlah transaksi</span><b class="">' + nf(list.length) + '</b></div></div>' +
     '<div class="card"><div class="tbl-wrap mobile-cards">' + (list.length ? '<table class="tbl"><thead><tr><th>Tanggal</th><th>Kategori / Keterangan</th><th>Booking</th><th>Metode / Kas</th><th>Admin</th><th class="num">Nominal</th><th></th></tr></thead><tbody>' + rows + '</tbody></table><div class="cardlist">' + cards + '</div>' : emptyState('wallet', 'Belum ada transaksi', 'Tidak ada transaksi pada periode / filter ini.')) + '</div></div>';
   icons();
 }
