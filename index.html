@@ -1155,8 +1155,8 @@ function delta(cur, prev, invert) {
   var good = invert ? p < 0 : p > 0;
   return '<span class="delta ' + (good ? 'up' : 'down') + '">' + (p > 0 ? '▲' : '▼') + ' ' + Math.abs(p) + '%</span>';
 }
-function kpi(cls, icon, label, val, foot) {
-  return '<div class="card kpi ' + cls + '"><div class="ico">' + ic(icon) + '</div><div class="lbl">' + label + '</div><div class="val">' + val + '</div><div class="foot">' + foot + '</div></div>';
+function kpi(cls, icon, label, val, foot, g) {
+  return '<div class="card kpi ' + (g ? 'click ' : '') + cls + '"' + (g ? ' data-act="kpi-detail" data-g="' + g + '" style="cursor:pointer"' : '') + '><div class="ico">' + ic(icon) + '</div><div class="lbl">' + label + '</div><div class="val">' + val + '</div><div class="foot">' + foot + '</div></div>';
 }
 PAGES.dashboard = function () {
   var t = today(), ms = monthStart(t), me = monthEnd(t), pm = addMonths(ms, -1), pme = monthEnd(pm);
@@ -1192,11 +1192,11 @@ PAGES.dashboard = function () {
   var kas = kasInfo();
   $('#view').innerHTML = alerts +
     '<div class="grid g4">' +
-    kpi('ok', 'trending-up', 'Pemasukan ' + BULAN[pd(t).getMonth()], rp(inC), delta(inC, inP) + '<span>vs bulan lalu</span>') +
-    kpi('bad', 'trending-down', 'Pengeluaran', rp(outC), delta(outC, outP, true) + '<span>vs bulan lalu</span>') +
-    kpi('warn', 'hand-coins', 'Uang di Admin (belum disetor)', rp(kas.adminTotal), '<span>Hiace ' + rp(kas.hiace) + ' · Elf ' + rp(kas.elf) + '</span>' + (canEdit() ? '<button class="btn sm" data-act="setor-new">Setor</button>' : '')) +
-    kpi('', 'vault', 'Kas TBS', rp(kas.tbs), '<span>Kas Kantor ' + rp(kas.kantor) + '</span>' + (canEdit() ? '<button class="btn sm" data-act="setor-new" data-box="K">Setor</button>' : '')) +
-    kpi('', 'landmark', 'Kas Kantor', rp(kas.kantor), '<span>per armada, belum disetor ke TBS</span>') +
+    kpi('ok', 'trending-up', 'Pemasukan ' + BULAN[pd(t).getMonth()], rp(inC), delta(inC, inP) + '<span>vs bulan lalu</span>', 'in') +
+    kpi('bad', 'trending-down', 'Pengeluaran', rp(outC), delta(outC, outP, true) + '<span>vs bulan lalu</span>', 'out') +
+    kpi('warn', 'hand-coins', 'Kas Admin (belum disetor)', rp(kas.adminTotal), '<span>Hiace ' + rp(kas.hiace) + ' · Elf ' + rp(kas.elf) + '</span>', 'admin') +
+    kpi('', 'landmark', 'Kas Mutiara', rp(kas.kantor), '<span>per armada, belum disetor ke TBS</span>', 'mutiara') +
+    kpi('', 'vault', 'Kas TBS', rp(kas.tbs), '<span>total setoran dari Kas Mutiara</span>', 'tbs') +
     kpi('', 'bus', 'Trip bulan ini', String(trips.length), '<span>omzet ' + rp(sumBy(trips, function (b) { return b.tarif; })) + '</span>') +
     '</div>' +
     '<div class="grid g3 mt"><div class="card"><div class="card-h"><h3>Keberangkatan 7 hari ke depan</h3><span class="grow"></span><button class="btn sm ghost" data-act="go" data-p="jadwal">Semua</button></div>' + upHtml + '</div>' +
@@ -1209,7 +1209,7 @@ A['go-unpaid'] = function () { UI.jf = { q: '', status: '', pay: 'belum', from: 
 A['clear-stale'] = function () { UI.jf.stale = false; PAGES.jadwal(); };
 
 /* ================= KAS ADMIN (HIACE / ELF) & KAS KANTOR ================= */
-/* Alur: pelanggan bayar ke admin (Kas Hiace / Kas Elf) -> admin menyetor ke kantor (Setoran) -> Kas Kantor.
+/* Alur: pelanggan bayar ke admin (Hiace / Elf) -> setor ke Kas Mutiara (per armada) -> setor ke Kas TBS.
    Data lama: kas "Admin" dianggap Hiace; kas kosong dianggap Kantor. */
 var KAS_BOX = ['Hiace', 'Elf'];
 function kasOf(t) {
@@ -1229,10 +1229,10 @@ function boxLabel(b) {
   if (b === 'Hiace') return 'Kas Admin Hiace';
   if (b === 'Elf') return 'Kas Admin Elf';
   if (b === 'TBS') return 'Kas TBS';
-  if (b === 'Kantor') return 'Kas Kantor (umum)';
+  if (b === 'Kantor') return 'Kas Mutiara (umum)';
   if (b.indexOf('K:') === 0) {
     var a = S.armada.filter(function (x) { return x.id === b.slice(2); })[0];
-    return 'Kas Kantor – ' + (a ? a.nama : b.slice(2));
+    return 'Kas Mutiara – ' + (a ? a.nama : b.slice(2));
   }
   return 'Kas ' + b;
 }
@@ -1245,8 +1245,8 @@ function kantorKeys() {
 }
 function kasOptsAll() {
   var o = [{ v: 'Hiace', l: 'Kas Admin Hiace' }, { v: 'Elf', l: 'Kas Admin Elf' }];
-  S.armada.forEach(function (a) { o.push({ v: 'K:' + a.id, l: 'Kas Kantor – ' + a.nama }); });
-  o.push({ v: 'Kantor', l: 'Kas Kantor (umum)' }, { v: 'TBS', l: 'Kas TBS' });
+  S.armada.forEach(function (a) { o.push({ v: 'K:' + a.id, l: 'Kas Mutiara – ' + a.nama }); });
+  o.push({ v: 'Kantor', l: 'Kas Mutiara (umum)' }, { v: 'TBS', l: 'Kas TBS' });
   return o;
 }
 function kasInfo() {
@@ -1262,17 +1262,61 @@ function kasInfo() {
 }
 function kasCards() {
   var k = kasInfo();
-  var card = function (cls, icon, lbl, val, btn) {
-    return '<div class="card kpi ' + cls + '"><div style="display:flex;gap:12px;align-items:center"><div class="ico">' + ic(icon) + '</div><div class="grow" style="flex:1"><div class="lbl" style="margin:0">' + lbl + '</div><div class="val">' + rp(val) + '</div></div></div>' + (btn || '') + '</div>';
+  var sbtn = function (box, txt) { return canEdit() ? '<button class="btn sm primary" data-act="setor-new" data-box="' + esc(box) + '">' + ic('arrow-right-left') + txt + '</button>' : ''; };
+  var row = function (lbl, val, btn) {
+    return '<div class="list-row"><div class="grow"><div class="cell-main ellip">' + esc(lbl) + '</div></div><b>' + rp(val) + '</b>' + (btn ? '<span style="margin-left:10px">' + btn + '</span>' : '') + '</div>';
   };
-  var sb = function (box, txt) { return canEdit() ? '<button class="btn primary" style="margin-top:10px;width:100%" data-act="setor-new" data-box="' + esc(box) + '">' + ic('arrow-right-left') + txt + '</button>' : ''; };
-  var kk = kantorKeys().map(function (b) { return card('', 'landmark', boxLabel(b), k.bal[b] || 0, sb(b, 'Setor ke TBS')); }).join('');
+  var group = function (cls, icon, title, total, rows, extra) {
+    return '<div class="card"><div class="card-h"><span class="kpi ' + cls + '" style="padding:0;border:0;box-shadow:none;background:none"><span class="ico" style="display:inline-flex">' + ic(icon) + '</span></span><h3 style="margin-left:8px">' + title + '</h3><span class="grow"></span><b>' + rp(total) + '</b></div>' + rows + (extra || '') + '</div>';
+  };
+  var adm = row('Kas Admin Hiace', k.hiace, sbtn('Hiace', 'Setor')) + row('Kas Admin Elf', k.elf, sbtn('Elf', 'Setor'));
+  var mut = kantorKeys().map(function (b) { return row(boxLabel(b).replace('Kas Mutiara – ', 'Mutiara ').replace('Kas Mutiara (umum)', 'Mutiara (umum)'), k.bal[b] || 0, sbtn(b, 'Setor ke TBS')); }).join('');
+  var tbs = row('Kas TBS', k.tbs, sbtn('TBS', 'Setor ke TBS'));
   return '<div class="grid g3" style="margin-bottom:16px">' +
-    card('warn', 'bus', 'Kas Admin Hiace (belum disetor)', k.hiace, sb('Hiace', 'Setor ke kantor')) +
-    card('warn', 'bus-front', 'Kas Admin Elf (belum disetor)', k.elf, sb('Elf', 'Setor ke kantor')) +
-    kk +
-    card('ok', 'vault', 'Kas TBS', k.tbs, sb('TBS', 'Setor ke TBS') + '<div class="hint" style="margin-top:10px">Total semua uang: <b>' + rp(k.adminTotal + k.kantor + k.tbs) + '</b></div>') + '</div>';
+    group('warn', 'hand-coins', 'Kas Admin', k.adminTotal, adm) +
+    group('', 'landmark', 'Kas Mutiara', k.kantor, mut) +
+    group('ok', 'vault', 'Kas TBS', k.tbs, tbs, '<div class="hint" style="padding:8px 14px">Total semua uang: <b>' + rp(k.adminTotal + k.kantor + k.tbs) + '</b></div>') + '</div>';
 }
+/* ---- rincian kotak dashboard ---- */
+A['kpi-detail'] = function (t) {
+  var g = t.dataset.g, k = kasInfo(), today_ = today(), ms = monthStart(today_), me = monthEnd(today_);
+  var title = '', rowsH = '', list = [];
+  var tr = function (cols) { return '<tr>' + cols.map(function (c, i) { return '<td' + (i ? ' class="right nowrap"' : '') + '>' + c + '</td>'; }).join('') + '</tr>'; };
+  var tbl = function (head, rows) { return '<div class="table-wrap" style="margin-bottom:14px"><table class="tbl"><thead><tr>' + head.map(function (h, i) { return '<th' + (i ? ' class="right"' : '') + '>' + h + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div>'; };
+  var boxSum = function (b) {
+    var m = 0, kl = 0, si = 0, so = 0;
+    S.keuangan.forEach(function (x) {
+      if (x.jenis === 'Setoran') { if (kasOf(x) === b) so += x.nominal; if (tujuanOf(x) === b) si += x.nominal; return; }
+      if (kasOf(x) !== b) return;
+      if (x.jenis === 'Pemasukan') m += x.nominal; else kl += x.nominal;
+    });
+    return [m, kl, si, so, k.bal[b] || 0];
+  };
+  var boxes = null;
+  if (g === 'in' || g === 'out') {
+    var jn = g === 'in' ? 'Pemasukan' : 'Pengeluaran';
+    title = jn + ' ' + BULAN[pd(today_).getMonth()];
+    list = S.keuangan.filter(function (x) { return x.jenis === jn && x.tanggal >= ms && x.tanggal <= me; });
+    var gk = groupKat(list, jn);
+    rowsH = tbl(['Kategori', 'Jml', 'Nominal'], gk.map(function (r) { return tr([esc(r[0]), String(r[1]), rp(r[2])]); }).concat([tr(['<b>Total</b>', '', '<b>' + rp(sumBy(list, function (x) { return x.nominal; })) + '</b>'])]));
+  } else {
+    if (g === 'admin') { title = 'Rincian Kas Admin'; boxes = ['Hiace', 'Elf']; }
+    else if (g === 'mutiara') { title = 'Rincian Kas Mutiara'; boxes = kantorKeys(); }
+    else { title = 'Rincian Kas TBS'; boxes = ['TBS']; }
+    rowsH = tbl(['Kas', 'Masuk', 'Keluar', 'Saldo'], boxes.map(function (b) {
+      var o = boxSum(b);
+      return tr([esc(boxLabel(b)), rp(o[0] + o[2]), rp(o[1] + o[3]), '<b>' + rp(o[4]) + '</b>']);
+    }));
+    list = S.keuangan.filter(function (x) { var kb = kasOf(x); return boxes.indexOf(kb) >= 0 || (x.jenis === 'Setoran' && boxes.indexOf(tujuanOf(x)) >= 0); });
+  }
+  list = list.slice().sort(function (a, b) { return b.tanggal.localeCompare(a.tanggal); }).slice(0, 40);
+  var items = list.length ? list.map(function (x) {
+    var stor = x.jenis === 'Setoran', plus = x.jenis === 'Pemasukan' || (stor && boxes && boxes.indexOf(tujuanOf(x)) >= 0 && boxes.indexOf(kasOf(x)) < 0);
+    var bk = IX.bk[x.bookingId];
+    return '<div class="list-row"><div class="grow"><div class="cell-main ellip">' + esc(x.kategori) + (bk ? ' · ' + esc(bk.pelanggan) : '') + '</div><div class="cell-sub">' + fd(x.tanggal) + ' · ' + (stor ? esc(boxLabel(kasOf(x)) + ' → ' + boxLabel(tujuanOf(x))) : esc(boxLabel(kasOf(x)))) + '</div></div><b class="' + (plus ? 'pos' : 'neg') + '">' + (plus ? '+' : '−') + rp(x.nominal) + '</b></div>';
+  }).join('') : emptyState('inbox', 'Belum ada transaksi', '');
+  openModal({ title: title, body: rowsH + '<div class="sec">Transaksi terakhir' + (list.length >= 40 ? ' (40 terbaru)' : '') + '</div>' + items, footer: '<button class="btn" data-act="close">Tutup</button>' });
+};
 
 /* ================= KEUANGAN ================= */
 PCHOOK.kf = function () { PAGES.keuangan(); };
