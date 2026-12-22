@@ -1409,8 +1409,8 @@ function trxForm(x, backTo) {
       '<div class="field"><label>Tanggal <em>*</em></label><input class="inp" type="date" name="tanggal" required value="' + esc(x.tanggal) + '"></div>' +
       '<div class="field"><label>Kategori <em>*</em></label><input class="inp" name="kategori" list="dl-kat" required value="' + esc(x.kategori || '') + '" placeholder="Pilih / ketik kategori" autocomplete="off"><datalist id="dl-kat"></datalist></div>' +
       '<div class="field"><label>Nominal (Rp) <em>*</em></label><input class="inp money" name="nominal" inputmode="numeric" required value="' + (x.nominal || '') + '"></div>' +
-      '<div class="field full"><label>Terkait booking (opsional)</label><select class="inp" name="bookingId">' + opts(bks, x.bookingId, '— Tidak terkait booking —') + '</select></div>' +
-      '<div class="field"><label id="kas-lbl">Uang diterima di</label><select class="inp" name="kas">' + opts(kasOptsAll(), x.id ? kasOf(x) : (x.kas || 'Hiace')) + '</select></div>' +
+      '<div class="field full"><label>Terkait booking <em>*</em></label><select class="inp" name="bookingId" required>' + opts(bks, x.bookingId, '— Pilih booking —') + '</select></div>' +
+      '<div class="field full"><label id="kas-lbl">Uang diterima di</label><input type="hidden" name="kas" value=""><div class="hint" id="kas-auto" style="margin:0"></div></div>' +
       '<div class="field"><label>Metode</label><select class="inp" name="metode">' + opts(METODE, x.metode || 'Tunai') + '</select></div>' +
       '<div class="field full"><label>Keterangan</label><input class="inp" name="keterangan" value="' + esc(x.keterangan || '') + '" placeholder="Catatan singkat"></div></form>',
     footer: '<button class="btn" data-act="close">Batal</button><button class="btn primary" data-act="trx-save">' + ic('check') + 'Simpan</button>',
@@ -1418,12 +1418,19 @@ function trxForm(x, backTo) {
       var f = $('#trx-form', ov);
       var fill = function () { $('#dl-kat', ov).innerHTML = (f.elements.jenis.value === 'Pemasukan' ? KAT_IN : KAT_OUT).map(function (k) { return '<option value="' + esc(k) + '">'; }).join(''); };
       var lbl = function () { $('#kas-lbl', ov).textContent = f.elements.jenis.value === 'Pemasukan' ? 'Uang diterima di' : 'Dibayar dari'; };
+      var kasAuto = function () {
+        var b = IX.bk[f.elements.bookingId.value], box = b ? kasFromArmada(b.armadaId) : '';
+        f.elements.kas.value = box;
+        $('#kas-auto', ov).innerHTML = box ? '<b>' + esc(boxLabel(box)) + '</b> (otomatis sesuai armada booking)' : 'Pilih booking dulu — kas mengikuti armada booking.';
+      };
       f.elements.jenis.addEventListener('change', function () { fill(); lbl(); }); fill(); lbl();
+      f.elements.bookingId.addEventListener('change', kasAuto); kasAuto();
     }
   });
 }
 A['trx-save'] = function (btn) {
   var f = $('#trx-form'); if (!f.reportValidity()) return;
+  if (!f.elements.bookingId.value) { toast('Pilih booking terkait dulu', 'err'); return; }
   var d = fv(f), back = d._back;
   busy(btn, async function () {
     var r = await api('keuangan.save', { record: { id: d.id, tanggal: d.tanggal, jenis: d.jenis, kategori: d.kategori, nominal: d.nominal, bookingId: d.bookingId, metode: d.metode, kas: d.kas, keterangan: d.keterangan } });
