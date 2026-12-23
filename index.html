@@ -174,7 +174,7 @@ table.tbl{width:100%;border-collapse:collapse}
 .list-row .grow{flex:1;min-width:0}
 .list-row .ellip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .alert{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;border-radius:12px;background:var(--warn-bg);color:var(--warn);margin-bottom:18px;font-weight:600}
-.alert.bad{background:var(--bad-bg);color:var(--bad)}
+.alert.bad{background:var(--bad-bg);color:var(--bad)}.alert.warn{background:#FFF4E0;color:#8A5A00}
 .alert .btn{margin-left:auto}
 .summary{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
 .chip{padding:8px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:12.5px}
@@ -1024,7 +1024,7 @@ function bookingDetail(id) {
   var p = pay(b), trx = (IX.trx[id] || []).slice().sort(function (a, c) { return a.tanggal.localeCompare(c.tanggal); });
   var ed = canEdit();
   var trxHtml = trx.length ? '<table class="tbl"><thead><tr><th>Tanggal</th><th>Keterangan</th><th class="num">Nominal</th></tr></thead><tbody>' + trx.map(function (x) {
-    return '<tr><td class="nowrap">' + fd(x.tanggal) + '</td><td><b>' + esc(x.kategori) + '</b> <span class="cell-sub">· ' + esc(x.metode) + (x.keterangan ? ' · ' + esc(x.keterangan) : '') + '</span></td><td class="num ' + (x.jenis === 'Pemasukan' ? 'pos' : 'neg') + '">' + (x.jenis === 'Pemasukan' ? '+' : '−') + rp(x.nominal).replace('-', '') + '</td></tr>';
+    return '<tr><td class="nowrap">' + fd(x.tanggal) + '</td><td><b>' + esc(x.kategori) + '</b> <span class="cell-sub">· ' + esc(x.metode) + (x.keterangan ? ' · ' + esc(x.keterangan) : '') + '</span></td><td class="num ' + (x.jenis === 'Pemasukan' ? 'pos' : 'neg') + '">' + (x.jenis === 'Pemasukan' ? '+' : '−') + rp(x.nominal).replace('-', '') + (x.jenis === 'Pemasukan' ? '<div><button class="btn sm ghost" data-act="kwitansi" data-id="' + esc(x.id) + '">' + ic('receipt') + 'Kwitansi</button></div>' : '') + '</td></tr>';
   }).join('') + '</tbody></table>' : '<div class="hint" style="padding:8px 0">Belum ada transaksi untuk booking ini.</div>';
   openModal({
     title: esc(b.pelanggan) + ' ' + stBadge(b.status), size: 'lg',
@@ -1048,13 +1048,32 @@ function bookingDetail(id) {
 }
 function kv(l, v) { return '<div class="kv"><label>' + l + '</label><div>' + v + '</div></div>'; }
 
+function doStatus(id, s, refund) {
+  return async function () {
+    var r = await api('jadwal.status', { id: id, status: s, refund: refund || '' });
+    merge(r); closeModal(); renderPage(); bookingDetail(id);
+    toast(s !== 'Batal' ? 'Booking diaktifkan kembali' : refund === 'ya' ? 'Booking dibatalkan, uang dikembalikan' : refund === 'tidak' ? 'Booking dibatalkan, uang tidak dikembalikan' : 'Booking dibatalkan');
+  };
+}
+function netBayar(id) {
+  return (IX.trx[id] || []).reduce(function (a, x) { return a + (x.jenis === 'Pemasukan' ? x.nominal : x.jenis === 'Pengeluaran' && x.kategori === 'Pengembalian Dana' ? -x.nominal : 0); }, 0);
+}
 A['booking-status'] = function (t) {
-  var id = t.dataset.id, s = t.dataset.s;
-  busy(t, async function () {
-    var r = await api('jadwal.status', { id: id, status: s });
-    merge(r); renderPage(); bookingDetail(id); toast(s === 'Batal' ? 'Booking dibatalkan' : 'Booking diaktifkan kembali');
-  });
+  var id = t.dataset.id, s = t.dataset.s, b = IX.bk[id], net = netBayar(id);
+  if (s === 'Batal' && net > 0) {
+    openModal({
+      title: 'Batalkan booking', size: 'sm',
+      body: '<p><b>' + esc(b.pelanggan) + '</b> sudah membayar <b>' + rp(net) + '</b>. Bagaimana uang yang sudah dibayar?</p>' +
+        '<div class="hint">Dikembalikan: tercatat sebagai pengeluaran "Pengembalian Dana" dan kas berkurang. Tidak dikembalikan: uang tetap menjadi pemasukan (mis. DP hangus).</div>',
+      footer: '<button class="btn" data-act="close">Kembali</button>' +
+        '<button class="btn" data-act="booking-batal" data-id="' + esc(id) + '" data-r="tidak">Tidak dikembalikan</button>' +
+        '<button class="btn danger" data-act="booking-batal" data-id="' + esc(id) + '" data-r="ya">Dikembalikan ke pelanggan</button>'
+    });
+    return;
+  }
+  busy(t, doStatus(id, s));
 };
+A['booking-batal'] = function (t) { busy(t, doStatus(t.dataset.id, 'Batal', t.dataset.r)); };
 A['booking-del'] = async function (t) {
   var id = t.dataset.id, b = IX.bk[id];
   if (!await ask({ title: 'Hapus booking?', msg: 'Booking ' + b.pelanggan + ' ke ' + b.tujuan + ' akan dihapus permanen.', ok: 'Hapus', danger: true })) return;
@@ -1102,6 +1121,25 @@ A.invoice = function (t) {
     title: 'Invoice ' + esc(sid(b.id)), size: 'lg', body: html,
     footer: '<button class="btn" data-act="close">Tutup</button><button class="btn primary" data-act="print-invoice">' + ic('printer') + 'Cetak / Simpan PDF</button>'
   });
+};
+A.kwitansi = function (t) {
+  var x = S.keuangan.filter(function (y) { return y.id === t.dataset.id; })[0]; if (!x) return;
+  var b = IX.bk[x.bookingId]; if (!b) return;
+  var p = pay(b), a = IX.arm[b.armadaId];
+  var html = '<div class="invoice" id="inv">' +
+    '<div class="ih"><div><h2>' + esc(usaha()) + '</h2><div>' + esc(S.set['Alamat Usaha'] || '') + '</div><div>' + (S.set['Telepon Usaha'] ? 'Telp/WA: ' + esc(S.set['Telepon Usaha']) : '') + '</div></div>' +
+    '<div style="text-align:right"><div class="lbl">Kwitansi Pembayaran</div><b style="font-size:16px">' + esc(sid(x.id)) + '</b><div>Tanggal: ' + fd(x.tanggal, true) + '</div></div></div>' +
+    '<table><tbody>' +
+    '<tr><td style="width:32%">Telah terima dari</td><td><b>' + esc(b.pelanggan) + '</b></td></tr>' +
+    '<tr><td>Uang sejumlah</td><td><b style="font-size:18px">' + rp(x.nominal) + '</b></td></tr>' +
+    '<tr><td>Untuk pembayaran</td><td>' + esc(x.kategori) + ' sewa ' + esc(a ? a.nama : '') + ' tujuan ' + esc(b.tujuan) + ' (berangkat ' + fd(b.tglBerangkat, true) + ')</td></tr>' +
+    '<tr><td>Metode</td><td>' + esc(x.metode) + '</td></tr>' +
+    '<tr><td>Total tarif</td><td>' + rp(b.tarif) + '</td></tr>' +
+    '<tr><td>Total terbayar</td><td>' + rp(p.paid) + '</td></tr>' +
+    '<tr class="tot"><td>Sisa tagihan</td><td>' + rp(p.sisa) + '</td></tr></tbody></table>' +
+    '<div style="display:flex;justify-content:flex-end;margin-top:34px"><div style="text-align:center;min-width:180px"><div>Penerima,</div><div style="height:56px"></div><b>' + esc(x.admin || usaha()) + '</b></div></div></div>';
+  openModal({ title: 'Kwitansi ' + esc(sid(x.id)), size: 'lg', body: html,
+    footer: '<button class="btn" data-act="close">Tutup</button><button class="btn primary" data-act="print-invoice">' + ic('printer') + 'Cetak / Simpan PDF</button>' });
 };
 A['print-invoice'] = function () {
   document.body.classList.add('printing-invoice');
@@ -1169,6 +1207,17 @@ PAGES.dashboard = function () {
   var soonUnpaid = S.jadwal.filter(function (b) { return b.status === 'Booking' && b.tglBerangkat >= t && b.tglBerangkat <= addDays(t, 3) && pay(b).sisa > 0; });
   var alerts = '';
   if (soonUnpaid.length) alerts += '<div class="alert bad">' + ic('banknote') + '<div>' + soonUnpaid.length + ' perjalanan dalam 3 hari ke depan belum lunas (total sisa ' + rp(sumBy(soonUnpaid, function (b) { return pay(b).sisa; })) + ').</div></div>';
+
+  var due = [], lim = addDays(t, 30);
+  S.armada.forEach(function (a) {
+    if (a.status === 'Nonaktif') return;
+    [['pajak', 'Pajak'], ['stnk', 'STNK'], ['kir', 'KIR'], ['servis', 'Servis']].forEach(function (f) {
+      var d = a[f[0]]; if (!d || d > lim) return;
+      due.push({ d: d, txt: '<b>' + esc(a.nama) + '</b> — ' + f[1] + (d < t ? ' sudah lewat ' + fd(d) : d === t ? ' jatuh tempo hari ini' : ' jatuh tempo ' + fd(d)), late: d < t });
+    });
+  });
+  due.sort(function (x, y) { return x.d.localeCompare(y.d); });
+  if (due.length) alerts += '<div class="alert ' + (due.some(function (x) { return x.late; }) ? 'bad' : 'warn') + '" data-act="go" data-p="armada" style="cursor:pointer">' + ic('bell-ring') + '<div><b>Pengingat dokumen &amp; servis armada</b><br>' + due.slice(0, 6).map(function (x) { return x.txt; }).join('<br>') + (due.length > 6 ? '<br>…dan ' + (due.length - 6) + ' lainnya' : '') + '</div></div>';
 
   var upcoming = S.jadwal.filter(function (b) { return (b.status === 'Booking' || b.status === 'Berjalan') && b.tglKembali >= t && b.tglBerangkat <= addDays(t, 7); })
     .sort(function (a, b) { return (a.tglBerangkat + a.jam).localeCompare(b.tglBerangkat + b.jam); }).slice(0, 7);
@@ -1371,11 +1420,11 @@ function renderKeuBody() {
       '<td>' + (b ? '<a href="#" data-act="booking-detail" data-id="' + esc(b.id) + '"><b>' + esc(b.pelanggan) + '</b></a><div class="cell-sub">' + esc(b.tujuan) + '</div>' : '<span class="muted">—</span>') + '</td>' +
       '<td>' + esc(x.metode) + '<div class="cell-sub">' + (stor ? boxLabel(kasOf(x)) + ' → ' + boxLabel(tujuanOf(x)) : boxLabel(kasOf(x))) + '</div></td><td class="cell-sub">' + esc(x.admin) + '</td>' +
       '<td class="num ' + (stor ? '' : inn ? 'pos' : 'neg') + '"><b>' + (stor ? '' : inn ? '+' : '−') + rp(x.nominal).replace('-', '') + '</b></td>' +
-      '<td class="nowrap right">' + (canEdit() ? '<button class="btn sm icon ghost" data-act="trx-edit" data-id="' + esc(x.id) + '" title="Ubah">' + ic('pencil') + '</button>' : '') + (isOwner() ? '<button class="btn sm icon ghost danger" data-act="trx-del" data-id="' + esc(x.id) + '" title="Hapus">' + ic('trash-2') + '</button>' : '') + '</td></tr>';
+      '<td class="nowrap right">' + (canEdit() && (!stor || isOwner()) ? '<button class="btn sm icon ghost" data-act="trx-edit" data-id="' + esc(x.id) + '" title="Ubah">' + ic('pencil') + '</button>' : '') + (isOwner() ? '<button class="btn sm icon ghost danger" data-act="trx-del" data-id="' + esc(x.id) + '" title="Hapus">' + ic('trash-2') + '</button>' : '') + '</td></tr>';
   }).join('');
   var cards = list.map(function (x) {
     var inn = x.jenis === 'Pemasukan', stor = x.jenis === 'Setoran', b = IX.bk[x.bookingId];
-    return '<div class="mcard" ' + (canEdit() ? 'data-act="trx-edit" data-id="' + esc(x.id) + '"' : '') + '><div class="r"><b>' + esc(x.kategori) + '</b><b class="' + (stor ? '' : inn ? 'pos' : 'neg') + '">' + (stor ? '' : inn ? '+' : '−') + rp(x.nominal).replace('-', '') + '</b></div><div class="cell-sub">' + fd(x.tanggal) + ' · ' + (stor ? 'Setoran ' + esc(x.admin) : esc(x.metode) + ' · ' + 'Kas ' + kasOf(x)) + (b ? ' · ' + esc(b.pelanggan) : '') + (x.keterangan ? ' · ' + esc(x.keterangan) : '') + '</div></div>';
+    return '<div class="mcard" ' + (canEdit() && (!stor || isOwner()) ? 'data-act="trx-edit" data-id="' + esc(x.id) + '"' : '') + '><div class="r"><b>' + esc(x.kategori) + '</b><b class="' + (stor ? '' : inn ? 'pos' : 'neg') + '">' + (stor ? '' : inn ? '+' : '−') + rp(x.nominal).replace('-', '') + '</b></div><div class="cell-sub">' + fd(x.tanggal) + ' · ' + (stor ? 'Setoran ' + esc(x.admin) : esc(x.metode) + ' · ' + 'Kas ' + kasOf(x)) + (b ? ' · ' + esc(b.pelanggan) : '') + (x.keterangan ? ' · ' + esc(x.keterangan) : '') + '</div></div>';
   }).join('');
   $('#kbody').innerHTML =
     '<div class="summary"><div class="chip click" data-act="chip-detail" data-g="in" style="cursor:pointer"><span class="muted">Pemasukan</span><b class="pos">' + rp(masuk) + '</b></div><div class="chip click" data-act="chip-detail" data-g="out" style="cursor:pointer"><span class="muted">Pengeluaran</span><b class="neg">' + rp(keluar) + '</b></div><div class="chip click" data-act="chip-detail" data-g="laba" style="cursor:pointer"><span class="muted">Selisih (laba kas)</span><b class="' + (masuk - keluar < 0 ? 'neg' : '') + '">' + rp(masuk - keluar) + '</b></div><div class="chip click" data-act="chip-detail" data-g="n" style="cursor:pointer"><span class="muted">Jumlah transaksi</span><b class="">' + nf(list.length) + '</b></div></div>' +
@@ -1396,7 +1445,7 @@ A['trx-new'] = function (t) {
 };
 A['trx-edit'] = function (t) {
   var x = S.keuangan.filter(function (y) { return y.id === t.dataset.id; })[0];
-  if (x.jenis === 'Setoran') setoranForm(x); else trxForm(x);
+  if (x.jenis === 'Setoran') { if (!isOwner()) { toast('Setoran yang sudah tercatat hanya bisa diubah oleh Pemilik.', 'err'); return; } setoranForm(x); } else trxForm(x);
 };
 function trxForm(x, backTo) {
   if (!canEdit()) return;
@@ -1566,7 +1615,18 @@ var REP = {
     return [{ h: 'Piutang per ' + fd(t), note: 'Semua booking (tidak dibatasi periode) yang belum lunas.', cols: [C.t('Berangkat'), C.t('Pelanggan'), C.t('No HP'), C.t('Tujuan'), C.m('Tarif'), C.m('Terbayar'), C.m('Sisa'), C.t('Umur tagihan')], rows: rows, foot: ['', 'Total', '', '', tot, paid, sisa, ''] }];
   },
   armada: function (r) { return byEntity(r, 'armadaId', S.armada, function (a) { return [a.nama, a.nopol]; }, ['Armada', 'Nopol']); },
-  sopir: function (r) { return byEntity(r, 'sopirId', S.sopir, function (a) { return [a.nama, a.hp]; }, ['Sopir', 'No HP']); },
+  sopir: function (r) {
+    var res = byEntity(r, 'sopirId', S.sopir, function (a) { return [a.nama, a.hp]; }, ['Sopir', 'No HP']), sec = res[0];
+    var trips = tripsIn(r);
+    sec.cols = sec.cols.concat([C.m('Uang jalan / gaji')]);
+    sec.rows.forEach(function (row, i) {
+      var id = sec.rowIds[i], tot = 0;
+      trips.forEach(function (b) { if (b.sopirId !== id) return; (IX.trx[b.id] || []).forEach(function (x) { if (x.jenis === 'Pengeluaran' && /uang jalan|gaji/i.test(x.kategori)) tot += x.nominal; }); });
+      row.push(tot);
+    });
+    if (sec.foot) sec.foot.push(sumBy(sec.rows, function (x) { return x[x.length - 1]; }));
+    return res;
+  },
   pelanggan: function (r) {
     var m = {};
     tripsIn(r).forEach(function (b) {
@@ -1662,7 +1722,7 @@ A['lap-xlsx'] = function () {
 var MCFG = {
   armada: {
     table: 'ARMADA', title: 'Armada', icon: 'bus', add: 'Tambah armada', empty: 'Belum ada armada',
-    fields: [['nama', 'Nama kendaraan', 'text', 1], ['jenis', 'Jenis kendaraan', 'text', 0, ['Mobil Penumpang', 'ELF', 'Hiace', 'Bus', 'Minibus']], ['nopol', 'Nomor polisi', 'text', 1], ['kapasitas', 'Kapasitas (kursi)', 'number'], ['status', 'Status', 'select', 0, ['Tersedia', 'Servis', 'Nonaktif']], ['catatan', 'Catatan', 'textarea', 0, null, 1]],
+    fields: [['nama', 'Nama kendaraan', 'text', 1], ['jenis', 'Jenis kendaraan', 'text', 0, ['Mobil Penumpang', 'ELF', 'Hiace', 'Bus', 'Minibus']], ['nopol', 'Nomor polisi', 'text', 1], ['kapasitas', 'Kapasitas (kursi)', 'number'], ['status', 'Status', 'select', 0, ['Tersedia', 'Servis', 'Nonaktif']], ['pajak', 'Jatuh tempo pajak', 'date'], ['stnk', 'Jatuh tempo STNK', 'date'], ['kir', 'Jatuh tempo KIR', 'date'], ['servis', 'Servis berikutnya', 'date'], ['catatan', 'Catatan', 'textarea', 0, null, 1]],
     cols: ['Kendaraan', 'Nomor polisi', 'Kapasitas', 'Trip', 'Omzet', 'Status'],
     row: function (a) {
       var tr = S.jadwal.filter(function (b) { return b.armadaId === a.id && b.status !== 'Batal'; });
@@ -1716,7 +1776,7 @@ function masterForm(key, rec) {
     var v = rec[f[0]] == null ? '' : rec[f[0]], full = f[5] || f[2] === 'textarea' ? ' full' : '', inp;
     if (f[2] === 'select') inp = '<select class="inp" name="' + f[0] + '">' + opts(f[4], v || f[4][0]) + '</select>';
     else if (f[2] === 'textarea') inp = '<textarea class="inp" name="' + f[0] + '">' + esc(v) + '</textarea>';
-    else inp = '<input class="inp" name="' + f[0] + '" type="' + (f[2] === 'number' ? 'number' : f[2] === 'tel' ? 'tel' : 'text') + '"' + (f[3] ? ' required' : '') + (f[4] ? ' list="dl-' + f[0] + '"' : '') + ' value="' + esc(v) + '" autocomplete="off">' + (f[4] ? '<datalist id="dl-' + f[0] + '">' + f[4].map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist>' : '');
+    else inp = '<input class="inp" name="' + f[0] + '" type="' + (f[2] === 'number' ? 'number' : f[2] === 'tel' ? 'tel' : f[2] === 'date' ? 'date' : 'text') + '"' + (f[3] ? ' required' : '') + (f[4] ? ' list="dl-' + f[0] + '"' : '') + ' value="' + esc(v) + '" autocomplete="off">' + (f[4] ? '<datalist id="dl-' + f[0] + '">' + f[4].map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist>' : '');
     return '<div class="field' + full + '"><label>' + f[1] + (f[3] ? ' <em>*</em>' : '') + '</label>' + inp + '</div>';
   }).join('') + '</form>';
   openModal({
@@ -1749,6 +1809,7 @@ PAGES.pengaturan = function () {
     '<div class="field"><label>Telepon / WhatsApp</label><input class="inp" name="Telepon Usaha" value="' + esc(S.set['Telepon Usaha'] || '') + '"' + dis + '></div>' +
     '<div class="field"><label>Rekening pembayaran</label><input class="inp" name="Rekening Pembayaran" value="' + esc(S.set['Rekening Pembayaran'] || '') + '" placeholder="BCA 123456 a.n. TBS Trans"' + dis + '></div>' +
     '<div class="field full"><label>Catatan di invoice</label><textarea class="inp" name="Catatan Invoice"' + dis + '>' + esc(S.set['Catatan Invoice'] || '') + '</textarea></div>' +
+    '<div class="field full"><label>Tutup buku sampai tanggal</label><input class="inp" type="date" name="Tutup Buku Sampai" value="' + esc(String(S.set['Tutup Buku Sampai'] || '').slice(0, 10)) + '"' + dis + '><div class="hint">Transaksi pada tanggal ini dan sebelumnya tidak bisa ditambah, diubah, atau dihapus. Kosongkan untuk membuka kembali.</div></div>' +
     '<div class="field full"><label>Warna utama aplikasi</label><div class="swatches">' + sw + '<input type="color" name="Warna Utama" value="' + esc(cur) + '"' + dis + ' style="width:38px;height:30px;border:0;background:none"></div></div>' +
     (o ? '<div class="full"><button type="button" class="btn primary" data-act="set-save">' + ic('save') + 'Simpan pengaturan</button></div>' : '<div class="full hint">Hanya Pemilik yang dapat mengubah pengaturan usaha.</div>') +
     '</form></div></div>' +
