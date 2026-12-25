@@ -358,6 +358,7 @@ img,canvas,svg{max-width:100%}
   .card{box-shadow:none}
   .tbl th{position:static}
 }
+.invoice.img{padding:36px;font-size:13px}.invoice.img .ih{display:flex}.invoice.img .cols{display:grid}
 </style>
 
 </head>
@@ -1119,7 +1120,7 @@ A.invoice = function (t) {
     '<p style="margin-top:22px;color:#555">' + esc(S.set['Catatan Invoice'] || '') + '</p></div>';
   openModal({
     title: 'Invoice ' + esc(sid(b.id)), size: 'lg', body: html,
-    footer: '<button class="btn" data-act="close">Tutup</button><button class="btn primary" data-act="print-invoice">' + ic('printer') + 'Cetak / Simpan PDF</button>'
+    footer: '<button class="btn" data-act="close">Tutup</button>' + (waNum(b.hp) ? '<button class="btn wa" data-act="img-wa" data-hp="' + esc(b.hp) + '" data-nm="Invoice-' + esc(sid(b.id)) + '" data-msg="' + esc('Halo ' + b.pelanggan + ', berikut invoice perjalanan Anda bersama ' + usaha() + '. Terima kasih 🙏') + '">' + ic('message-circle') + 'Kirim WhatsApp</button>' : '') + '<button class="btn primary" data-act="print-invoice">' + ic('printer') + 'Cetak / Simpan PDF</button>'
   });
 };
 A.kwitansi = function (t) {
@@ -1139,7 +1140,43 @@ A.kwitansi = function (t) {
     '<tr class="tot"><td>Sisa tagihan</td><td>' + rp(p.sisa) + '</td></tr></tbody></table>' +
     '<div style="display:flex;justify-content:flex-end;margin-top:34px"><div style="text-align:center;min-width:180px"><div>Penerima,</div><div style="height:56px"></div><b>' + esc(x.admin || usaha()) + '</b></div></div></div>';
   openModal({ title: 'Kwitansi ' + esc(sid(x.id)), size: 'lg', body: html,
-    footer: '<button class="btn" data-act="close">Tutup</button><button class="btn primary" data-act="print-invoice">' + ic('printer') + 'Cetak / Simpan PDF</button>' });
+    footer: '<button class="btn" data-act="close">Tutup</button>' + (waNum(b.hp) ? '<button class="btn wa" data-act="img-wa" data-hp="' + esc(b.hp) + '" data-nm="Kwitansi-' + esc(sid(x.id)) + '" data-msg="' + esc('Halo ' + b.pelanggan + ', berikut kwitansi pembayaran Anda di ' + usaha() + '. Terima kasih 🙏') + '">' + ic('message-circle') + 'Kirim WhatsApp</button>' : '') + '<button class="btn primary" data-act="print-invoice">' + ic('printer') + 'Cetak / Simpan PDF</button>' });
+};
+function loadH2c() {
+  if (window.html2canvas) return Promise.resolve();
+  return new Promise(function (res, rej) {
+    var sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+    sc.onload = res; sc.onerror = function () { rej(new Error('Gagal memuat pembuat gambar. Periksa koneksi internet.')); };
+    document.head.appendChild(sc);
+  });
+}
+/* kirim invoice/kwitansi sebagai GAMBAR lewat WhatsApp */
+A['img-wa'] = function (t) {
+  var hp = t.dataset.hp, nm = t.dataset.nm, msg = t.dataset.msg;
+  busy(t, async function () {
+    await loadH2c();
+    var src = $('#inv'); if (!src) throw new Error('Dokumen tidak ditemukan.');
+    var host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:-10000px;top:0;width:760px;background:#fff;z-index:-1';
+    var cl = src.cloneNode(true); cl.removeAttribute('id'); cl.classList.add('img'); cl.style.cssText = 'width:760px;border:0;border-radius:0;margin:0';
+    host.appendChild(cl); document.body.appendChild(host);
+    var canvas;
+    try { canvas = await html2canvas(cl, { scale: 2, backgroundColor: '#ffffff', useCORS: true }); } finally { document.body.removeChild(host); }
+    var blob = await new Promise(function (r) { canvas.toBlob(r, 'image/png'); });
+    if (!blob) throw new Error('Gagal membuat gambar.');
+    var file = new File([blob], nm + '.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], text: msg }); toast('Pilih WhatsApp lalu kontak pelanggan'); }
+      catch (e) { if (e && e.name === 'AbortError') return; throw e; }
+      return;
+    }
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nm + '.png';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    toast('Gambar tersimpan. Lampirkan di chat WhatsApp yang terbuka.');
+    window.open(waLink(hp, msg), '_blank');
+  });
 };
 A['print-invoice'] = function () {
   document.body.classList.add('printing-invoice');
@@ -1285,6 +1322,13 @@ function boxLabel(b) {
   }
   return 'Kas ' + b;
 }
+function boxShort(b) {
+  if (b === 'Hiace' || b === 'Elf') return b;
+  if (b === 'TBS') return 'TBS';
+  if (b === 'Kantor') return 'Umum';
+  if (b.indexOf('K:') === 0) { var a = S.armada.filter(function (x) { return x.id === b.slice(2); })[0]; return a ? a.nama : b.slice(2); }
+  return b;
+}
 function kantorKeys() {
   var keys = S.armada.map(function (a) { return 'K:' + a.id; });
   var bal = kasInfo().bal;
@@ -1318,9 +1362,9 @@ function kasCards() {
   var group = function (cls, icon, title, total, rows, extra) {
     return '<div class="card"><div class="card-h"><span class="kpi ' + cls + '" style="padding:0;border:0;box-shadow:none;background:none"><span class="ico" style="display:inline-flex">' + ic(icon) + '</span></span><h3 style="margin-left:8px">' + title + '</h3><span class="grow"></span><b>' + rp(total) + '</b></div>' + rows + (extra || '') + '</div>';
   };
-  var adm = row('Kas Admin Hiace', k.hiace, sbtn('Hiace', 'Setor')) + row('Kas Admin Elf', k.elf, sbtn('Elf', 'Setor'));
-  var mut = kantorKeys().map(function (b) { return row(boxLabel(b).replace('Kas Mutiara – ', 'Mutiara ').replace('Kas Mutiara (umum)', 'Mutiara (umum)'), k.bal[b] || 0, sbtn(b, 'Setor ke TBS')); }).join('');
-  var tbs = row('Kas TBS', k.tbs, sbtn('TBS', 'Setor ke TBS'));
+  var adm = row('Hiace', k.hiace, sbtn('Hiace', 'Setor')) + row('Elf', k.elf, sbtn('Elf', 'Setor'));
+  var mut = kantorKeys().map(function (b) { return row(boxShort(b), k.bal[b] || 0, sbtn(b, 'Setor ke TBS')); }).join('');
+  var tbs = row('TBS', k.tbs, sbtn('TBS', 'Setor ke TBS'));
   return '<div class="grid g3" style="margin-bottom:16px">' +
     group('warn', 'hand-coins', 'Kas Admin', k.adminTotal, adm) +
     group('', 'landmark', 'Kas Mutiara', k.kantor, mut) +
@@ -1371,7 +1415,7 @@ A['kpi-detail'] = function (t) {
     else { title = 'Rincian Kas TBS'; boxes = ['TBS']; }
     rowsH = tbl(['Kas', 'Masuk', 'Keluar', 'Saldo'], boxes.map(function (b) {
       var o = boxSum(b);
-      return tr([esc(boxLabel(b)), rp(o[0] + o[2]), rp(o[1] + o[3]), '<b>' + rp(o[4]) + '</b>']);
+      return tr([esc(boxShort(b)), rp(o[0] + o[2]), rp(o[1] + o[3]), '<b>' + rp(o[4]) + '</b>']);
     }));
     list = S.keuangan.filter(function (x) { var kb = kasOf(x); return boxes.indexOf(kb) >= 0 || (x.jenis === 'Setoran' && boxes.indexOf(tujuanOf(x)) >= 0); });
   }
@@ -1379,7 +1423,7 @@ A['kpi-detail'] = function (t) {
   var items = list.length ? list.map(function (x) {
     var stor = x.jenis === 'Setoran', plus = x.jenis === 'Pemasukan' || (stor && boxes && boxes.indexOf(tujuanOf(x)) >= 0 && boxes.indexOf(kasOf(x)) < 0);
     var bk = IX.bk[x.bookingId];
-    return '<div class="list-row"><div class="grow"><div class="cell-main ellip">' + esc(x.kategori) + (bk ? ' · ' + esc(bk.pelanggan) : '') + '</div><div class="cell-sub">' + fd(x.tanggal) + ' · ' + (stor ? esc(boxLabel(kasOf(x)) + ' → ' + boxLabel(tujuanOf(x))) : esc(boxLabel(kasOf(x)))) + '</div></div><b class="' + (plus ? 'pos' : 'neg') + '">' + (plus ? '+' : '−') + rp(x.nominal) + '</b></div>';
+    return '<div class="list-row"><div class="grow"><div class="cell-main ellip">' + esc(x.kategori) + (bk ? ' · ' + esc(bk.pelanggan) : '') + '</div><div class="cell-sub">' + fd(x.tanggal) + ' · ' + (stor ? esc(boxShort(kasOf(x)) + ' → ' + boxShort(tujuanOf(x))) : esc(boxShort(kasOf(x)))) + '</div></div><b class="' + (plus ? 'pos' : 'neg') + '">' + (plus ? '+' : '−') + rp(x.nominal) + '</b></div>';
   }).join('') : emptyState('inbox', 'Belum ada transaksi', '');
   openModal({ title: title, body: rowsH + '<div class="sec">Transaksi terakhir' + (list.length >= 40 ? ' (40 terbaru)' : '') + '</div>' + items, footer: '<button class="btn" data-act="close">Tutup</button>' });
 };
@@ -1418,7 +1462,7 @@ function renderKeuBody() {
     var b = IX.bk[x.bookingId], inn = x.jenis === 'Pemasukan', stor = x.jenis === 'Setoran';
     return '<tr><td class="nowrap">' + fd(x.tanggal) + '</td><td><span class="badge ' + (stor ? 'b-p' : inn ? 'b-ok' : 'b-bad') + '">' + esc(x.kategori) + '</span><div class="cell-sub" style="margin-top:3px">' + esc(x.keterangan) + '</div></td>' +
       '<td>' + (b ? '<a href="#" data-act="booking-detail" data-id="' + esc(b.id) + '"><b>' + esc(b.pelanggan) + '</b></a><div class="cell-sub">' + esc(b.tujuan) + '</div>' : '<span class="muted">—</span>') + '</td>' +
-      '<td>' + esc(x.metode) + '<div class="cell-sub">' + (stor ? boxLabel(kasOf(x)) + ' → ' + boxLabel(tujuanOf(x)) : boxLabel(kasOf(x))) + '</div></td><td class="cell-sub">' + esc(x.admin) + '</td>' +
+      '<td>' + esc(x.metode) + '<div class="cell-sub">' + (stor ? boxShort(kasOf(x)) + ' → ' + boxShort(tujuanOf(x)) : boxShort(kasOf(x))) + '</div></td><td class="cell-sub">' + esc(x.admin) + '</td>' +
       '<td class="num ' + (stor ? '' : inn ? 'pos' : 'neg') + '"><b>' + (stor ? '' : inn ? '+' : '−') + rp(x.nominal).replace('-', '') + '</b></td>' +
       '<td class="nowrap right">' + (canEdit() && (!stor || isOwner()) ? '<button class="btn sm icon ghost" data-act="trx-edit" data-id="' + esc(x.id) + '" title="Ubah">' + ic('pencil') + '</button>' : '') + (isOwner() ? '<button class="btn sm icon ghost danger" data-act="trx-del" data-id="' + esc(x.id) + '" title="Hapus">' + ic('trash-2') + '</button>' : '') + '</td></tr>';
   }).join('');
@@ -1587,8 +1631,7 @@ var REP = {
   },
   kas: function (r) {
     var k = kasInfo();
-    var boxes = ['Hiace', 'Elf'].concat(kantorKeys(), ['TBS']);
-    var rows = boxes.map(function (b) {
+    var calc = function (b) {
       var masuk = 0, keluar = 0, setIn = 0, setOut = 0;
       S.keuangan.forEach(function (t) {
         if (!inR(t.tanggal, r)) return;
@@ -1596,13 +1639,19 @@ var REP = {
         if (kasOf(t) !== b) return;
         if (t.jenis === 'Pemasukan') masuk += t.nominal; else keluar += t.nominal;
       });
-      return [boxLabel(b), masuk, keluar, setIn, setOut, k.bal[b] || 0];
-    });
+      return [boxShort(b), masuk, keluar, setIn, setOut, k.bal[b] || 0];
+    };
+    var cols = [C.t('Kas'), C.m('Masuk'), C.m('Keluar'), C.m('Setor masuk'), C.m('Setor keluar'), C.m('Saldo')];
+    var sec = function (h, boxes, note) {
+      var rows = boxes.map(calc), tot = function (i) { return sumBy(rows, function (x) { return x[i]; }); };
+      return { h: h, note: note, cols: cols, rows: rows, foot: ['Total', tot(1), tot(2), tot(3), tot(4), tot(5)] };
+    };
     var st = S.keuangan.filter(function (t) { return t.jenis === 'Setoran' && inR(t.tanggal, r); }).sort(function (a, b) { return a.tanggal.localeCompare(b.tanggal); });
-    var tot = function (i) { return sumBy(rows, function (x) { return x[i]; }); };
     return [
-      { h: 'Semua kas (Admin, Kantor per armada, TBS)', note: 'Kolom "Saldo" dihitung dari seluruh transaksi sampai hari ini (tidak dibatasi periode).', cols: [C.t('Kas'), C.m('Pemasukan'), C.m('Pengeluaran'), C.m('Setoran masuk'), C.m('Setoran keluar'), C.m('Saldo')], rows: rows, foot: ['Total', tot(1), tot(2), tot(3), tot(4), tot(5)] },
-      { h: 'Riwayat setoran', cols: [C.t('Tanggal'), C.t('Dari kas'), C.t('Ke kas'), C.t('Penyetor'), C.m('Jumlah')], rows: st.map(function (t) { return [fd(t.tanggal), boxLabel(kasOf(t)), boxLabel(tujuanOf(t)), t.admin, t.nominal]; }), foot: ['', '', '', 'Total setoran', sumBy(st, function (t) { return t.nominal; })] }
+      sec('Kas Admin', ['Hiace', 'Elf'], 'Kolom "Saldo" dihitung dari seluruh transaksi sampai hari ini (tidak dibatasi periode).'),
+      sec('Kas Mutiara', kantorKeys()),
+      sec('Kas TBS', ['TBS']),
+      { h: 'Riwayat setoran', cols: [C.t('Tanggal'), C.t('Dari'), C.t('Ke'), C.t('Penyetor'), C.m('Jumlah')], rows: st.map(function (t) { return [fd(t.tanggal), boxShort(kasOf(t)), boxShort(tujuanOf(t)), t.admin, t.nominal]; }), foot: ['', '', '', 'Total setoran', sumBy(st, function (t) { return t.nominal; })] }
     ];
   },
   piutang: function () {
