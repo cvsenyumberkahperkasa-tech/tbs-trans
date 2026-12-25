@@ -1120,7 +1120,7 @@ A.invoice = function (t) {
     '<p style="margin-top:22px;color:#555">' + esc(S.set['Catatan Invoice'] || '') + '</p></div>';
   openModal({
     title: 'Invoice ' + esc(sid(b.id)), size: 'lg', body: html,
-    footer: '<button class="btn" data-act="close">Tutup</button>' + (waNum(b.hp) ? '<button class="btn wa" data-act="img-wa" data-hp="' + esc(b.hp) + '" data-nm="Invoice-' + esc(sid(b.id)) + '" data-msg="' + esc('Halo ' + b.pelanggan + ', berikut invoice perjalanan Anda bersama ' + usaha() + '. Terima kasih 🙏') + '">' + ic('message-circle') + 'Kirim WhatsApp</button>' : '') + '<button class="btn primary" data-act="print-invoice">' + ic('printer') + 'Cetak / Simpan PDF</button>'
+    footer: '<button class="btn" data-act="close">Tutup</button>' + (waNum(b.hp) ? '<button class="btn wa" data-act="img-wa" data-hp="' + esc(b.hp) + '" data-nm="Invoice-' + esc(sid(b.id)) + '" data-msg="' + esc('Halo ' + b.pelanggan + ', berikut invoice perjalanan Anda bersama ' + usaha() + '. Terima kasih 🙏') + '">' + ic('message-circle') + 'Kirim WhatsApp</button><button class="btn" data-act="img-share">' + ic('share-2') + 'Bagikan gambar</button>' : '') + '<button class="btn primary" data-act="print-invoice">' + ic('printer') + 'Cetak / Simpan PDF</button>'
   });
 };
 A.kwitansi = function (t) {
@@ -1140,7 +1140,7 @@ A.kwitansi = function (t) {
     '<tr class="tot"><td>Sisa tagihan</td><td>' + rp(p.sisa) + '</td></tr></tbody></table>' +
     '<div style="display:flex;justify-content:flex-end;margin-top:34px"><div style="text-align:center;min-width:180px"><div>Penerima,</div><div style="height:56px"></div><b>' + esc(x.admin || usaha()) + '</b></div></div></div>';
   openModal({ title: 'Kwitansi ' + esc(sid(x.id)), size: 'lg', body: html,
-    footer: '<button class="btn" data-act="close">Tutup</button>' + (waNum(b.hp) ? '<button class="btn wa" data-act="img-wa" data-hp="' + esc(b.hp) + '" data-nm="Kwitansi-' + esc(sid(x.id)) + '" data-msg="' + esc('Halo ' + b.pelanggan + ', berikut kwitansi pembayaran Anda di ' + usaha() + '. Terima kasih 🙏') + '">' + ic('message-circle') + 'Kirim WhatsApp</button>' : '') + '<button class="btn primary" data-act="print-invoice">' + ic('printer') + 'Cetak / Simpan PDF</button>' });
+    footer: '<button class="btn" data-act="close">Tutup</button>' + (waNum(b.hp) ? '<button class="btn wa" data-act="img-wa" data-hp="' + esc(b.hp) + '" data-nm="Kwitansi-' + esc(sid(x.id)) + '" data-msg="' + esc('Halo ' + b.pelanggan + ', berikut kwitansi pembayaran Anda di ' + usaha() + '. Terima kasih 🙏') + '">' + ic('message-circle') + 'Kirim WhatsApp</button><button class="btn" data-act="img-share">' + ic('share-2') + 'Bagikan gambar</button>' : '') + '<button class="btn primary" data-act="print-invoice">' + ic('printer') + 'Cetak / Simpan PDF</button>' });
 };
 function loadH2c() {
   if (window.html2canvas) return Promise.resolve();
@@ -1151,31 +1151,53 @@ function loadH2c() {
     document.head.appendChild(sc);
   });
 }
-/* kirim invoice/kwitansi sebagai GAMBAR lewat WhatsApp */
+/* buat gambar invoice/kwitansi dengan rasio layar HP (9:16, tegak) */
+async function buatGambar(nm) {
+  await loadH2c();
+  var src = $('#inv'); if (!src) throw new Error('Dokumen tidak ditemukan.');
+  var host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:-10000px;top:0;width:640px;background:#fff;z-index:-1';
+  var cl = src.cloneNode(true); cl.removeAttribute('id'); cl.classList.add('img'); cl.style.cssText = 'width:640px;border:0;border-radius:0;margin:0';
+  host.appendChild(cl); document.body.appendChild(host);
+  var c;
+  try { c = await html2canvas(cl, { scale: 2, backgroundColor: '#ffffff', useCORS: true }); } finally { document.body.removeChild(host); }
+  var W = Math.max(c.width, Math.ceil(c.height * 9 / 16)), H = Math.ceil(W * 16 / 9);
+  var out = document.createElement('canvas'); out.width = W; out.height = H;
+  var g = out.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  g.drawImage(c, Math.round((W - c.width) / 2), Math.round(Math.max(0, (H - c.height) * 0.12)));
+  var blob = await new Promise(function (r) { out.toBlob(r, 'image/png'); });
+  if (!blob) throw new Error('Gagal membuat gambar.');
+  return { blob: blob, file: new File([blob], nm + '.png', { type: 'image/png' }) };
+}
+function simpanGambar(blob, nm) {
+  var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nm + '.png';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+}
+/* tombol utama: salin gambar, lalu langsung buka chat WhatsApp ke nomor pelanggan */
 A['img-wa'] = function (t) {
   var hp = t.dataset.hp, nm = t.dataset.nm, msg = t.dataset.msg;
   busy(t, async function () {
-    await loadH2c();
-    var src = $('#inv'); if (!src) throw new Error('Dokumen tidak ditemukan.');
-    var host = document.createElement('div');
-    host.style.cssText = 'position:fixed;left:-10000px;top:0;width:760px;background:#fff;z-index:-1';
-    var cl = src.cloneNode(true); cl.removeAttribute('id'); cl.classList.add('img'); cl.style.cssText = 'width:760px;border:0;border-radius:0;margin:0';
-    host.appendChild(cl); document.body.appendChild(host);
-    var canvas;
-    try { canvas = await html2canvas(cl, { scale: 2, backgroundColor: '#ffffff', useCORS: true }); } finally { document.body.removeChild(host); }
-    var blob = await new Promise(function (r) { canvas.toBlob(r, 'image/png'); });
-    if (!blob) throw new Error('Gagal membuat gambar.');
-    var file = new File([blob], nm + '.png', { type: 'image/png' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], text: msg }); toast('Pilih WhatsApp lalu kontak pelanggan'); }
-      catch (e) { if (e && e.name === 'AbortError') return; throw e; }
+    var g = await buatGambar(nm), disalin = false;
+    try {
+      if (navigator.clipboard && window.ClipboardItem) { await navigator.clipboard.write([new ClipboardItem({ 'image/png': g.blob })]); disalin = true; }
+    } catch (e) { disalin = false; }
+    if (!disalin) simpanGambar(g.blob, nm);
+    toast(disalin ? 'Gambar disalin. Di chat WhatsApp: tekan lama kolom pesan → Tempel, lalu Kirim.' : 'Gambar tersimpan di galeri/unduhan. Di WhatsApp tekan + lalu pilih gambarnya.');
+    window.location.href = waLink(hp, msg);
+  });
+};
+/* tombol cadangan: menu bagikan (gambar ikut terlampir, pilih kontak sendiri) */
+A['img-share'] = function (t) {
+  var w = $('[data-act=img-wa]'), nm = w.dataset.nm, msg = w.dataset.msg;
+  busy(t, async function () {
+    var g = await buatGambar(nm);
+    if (navigator.canShare && navigator.canShare({ files: [g.file] })) {
+      try { await navigator.share({ files: [g.file], text: msg }); }
+      catch (e) { if (!e || e.name !== 'AbortError') throw e; }
       return;
     }
-    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nm + '.png';
-    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-    toast('Gambar tersimpan. Lampirkan di chat WhatsApp yang terbuka.');
-    window.open(waLink(hp, msg), '_blank');
+    simpanGambar(g.blob, nm); toast('Perangkat ini tidak mendukung menu bagikan. Gambar disimpan.');
   });
 };
 A['print-invoice'] = function () {
@@ -1306,6 +1328,25 @@ function kasOf(t) {
   if (k === 'Hiace' || k === 'Admin') return 'Hiace';
   return 'Kantor';
 }
+/* uang booking di kas admin yang belum disetor (daftar booking). Setoran lama tanpa daftar booking dihitung bergiliran dari booking terlama. */
+function belumSetor(box, exceptId) {
+  var net = {}, first = {}, done = {}, legacy = 0;
+  S.keuangan.forEach(function (t) {
+    if (t.jenis === 'Setoran') {
+      if (t.id === exceptId || kasOf(t) !== box) return;
+      if (t.bookingDisetor) String(t.bookingDisetor).split(',').forEach(function (id) { done[id] = 1; }); else legacy += t.nominal;
+      return;
+    }
+    if (!t.bookingId || kasOf(t) !== box) return;
+    net[t.bookingId] = (net[t.bookingId] || 0) + (t.jenis === 'Pemasukan' ? 1 : -1) * t.nominal;
+    if (!first[t.bookingId] || t.tanggal < first[t.bookingId]) first[t.bookingId] = t.tanggal;
+  });
+  var list = Object.keys(net).filter(function (id) { return net[id] > 0 && !done[id] && IX.bk[id]; })
+    .sort(function (a, b) { return (first[a] || '').localeCompare(first[b] || ''); });
+  var out = [];
+  list.forEach(function (id) { if (legacy >= net[id]) { legacy -= net[id]; return; } out.push({ id: id, bk: IX.bk[id], net: net[id], tgl: first[id] }); });
+  return out;
+}
 function tujuanOf(t) { return t.kasTujuan || 'Kantor'; }
 function kasFromArmada(id) {
   var a = S.armada.filter(function (x) { return x.id === id; })[0];
@@ -1418,6 +1459,15 @@ A['kpi-detail'] = function (t) {
       return tr([esc(boxShort(b)), rp(o[0] + o[2]), rp(o[1] + o[3]), '<b>' + rp(o[4]) + '</b>']);
     }));
     list = S.keuangan.filter(function (x) { var kb = kasOf(x); return boxes.indexOf(kb) >= 0 || (x.jenis === 'Setoran' && boxes.indexOf(tujuanOf(x)) >= 0); });
+  }
+  if (g === 'admin') {
+    var bsec = '', allTot = 0;
+    ['Hiace', 'Elf'].forEach(function (b) {
+      var bl = belumSetor(b), tot = bl.reduce(function (a, o) { return a + o.net; }, 0); allTot += tot;
+      bsec += '<div class="list-row" style="background:var(--bg-2,#f6f5fb)"><div class="grow"><b>' + b + '</b> <span class="cell-sub">· ' + bl.length + ' booking belum disetor</span></div><b>' + rp(tot) + '</b></div>' +
+        bl.map(function (o) { return '<div class="list-row"><div class="grow"><div class="cell-main ellip">' + esc(o.bk.pelanggan) + ' · ' + esc(o.bk.tujuan) + '</div><div class="cell-sub">' + fd(o.bk.tglBerangkat) + '</div></div><b>' + rp(o.net) + '</b></div>'; }).join('');
+    });
+    rowsH += '<div class="sec">Uang booking yang belum disetor</div>' + bsec + '<div class="list-row"><div class="grow"><b>Total belum disetor</b></div><b>' + rp(allTot) + '</b></div>';
   }
   list = list.slice().sort(function (a, b) { return b.tanggal.localeCompare(a.tanggal); }).slice(0, 40);
   var items = list.length ? list.map(function (x) {
@@ -1551,6 +1601,7 @@ function setoranForm(x) {
     title: x.id ? 'Ubah Setoran' : 'Setor Uang', size: 'sm', sticky: true,
     body: '<form id="stor-form" class="form"><input type="hidden" name="id" value="' + esc(x.id || '') + '">' +
       '<div class="field full"><label>Setor dari kas <em>*</em></label><select class="inp" name="kas">' + opts(srcOpts, src0) + '</select><div class="hint" id="stor-hint"></div></div>' +
+      '<div class="field full" id="stor-bk-wrap"><label>Pilih booking yang disetor <em>*</em></label><div id="stor-bk"></div></div>' +
       '<div class="field full"><label>Ke kas <em>*</em></label><select class="inp" name="kasTujuan"></select></div>' +
       '<div class="field full"><label>Yang menyetor <em>*</em></label><select class="inp" name="admin">' + opts(names.map(function (n) { return { v: n, l: n }; }), x.admin || me) + '</select></div>' +
       '<div class="field"><label>Tanggal <em>*</em></label><input class="inp" type="date" name="tanggal" required value="' + esc(x.tanggal) + '"></div>' +
@@ -1569,21 +1620,38 @@ function setoranForm(x) {
         var a = S.armada.filter(function (q) { return kasFromArmada(q.id) === src; })[0];
         return a ? a.id : '';
       };
-      var upd = function (setVal) {
-        var src = f.elements.kas.value, s = k.bal[src] || 0;
-        $('#stor-hint', ov).innerHTML = 'Saldo ' + esc(boxLabel(src)) + ': <b>' + rp(s) + '</b>';
-        if (setVal && s > 0 && !x.id) { f.elements.nominal.value = Number(s).toLocaleString('id-ID'); }
+      var sel = x.bookingDisetor ? String(x.bookingDisetor).split(',') : [];
+      var fmtN = function (n) { return n ? Number(n).toLocaleString('id-ID') : ''; };
+      var sumSel = function () {
+        var tot = 0; $$('#stor-bk input:checked', ov).forEach(function (c) { tot += Number(c.dataset.n); });
+        f.elements.nominal.value = fmtN(tot);
+        var n = $$('#stor-bk input:checked', ov).length;
+        $('#stor-bk-sum', ov).innerHTML = n ? n + ' booking dipilih · total <b>' + rp(tot) + '</b>' : 'Belum ada booking dipilih';
       };
-      f.elements.kas.addEventListener('change', function () { fillDst(); upd(true); });
+      var upd = function (setVal) {
+        var src = f.elements.kas.value, s = k.bal[src] || 0, adm = isAdm(src);
+        $('#stor-hint', ov).innerHTML = 'Saldo ' + esc(boxLabel(src)) + ': <b>' + rp(s) + '</b>';
+        $('#stor-bk-wrap', ov).style.display = adm ? '' : 'none';
+        if (adm) {
+          var bl = belumSetor(src, x.id);
+          $('#stor-bk', ov).innerHTML = bl.length ? '<div style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:10px">' + bl.map(function (o) {
+            return '<label class="list-row" style="cursor:pointer;gap:10px"><input type="checkbox" data-n="' + o.net + '" value="' + esc(o.id) + '"' + (sel.indexOf(o.id) >= 0 ? ' checked' : '') + '><span class="grow"><span class="cell-main ellip">' + esc(o.bk.pelanggan) + ' · ' + esc(o.bk.tujuan) + '</span><span class="cell-sub" style="display:block">' + fd(o.bk.tglBerangkat) + '</span></span><b>' + rp(o.net) + '</b></label>';
+          }).join('') + '</div><div class="hint" id="stor-bk-sum" style="margin-top:6px"></div>' : '<div class="hint">Tidak ada uang booking yang belum disetor di ' + esc(boxLabel(src)) + '.</div><div id="stor-bk-sum" style="display:none"></div>';
+          $$('#stor-bk input', ov).forEach(function (c) { c.addEventListener('change', sumSel); });
+          sumSel(); sel = [];
+        } else if (setVal && s > 0 && !x.id) { f.elements.nominal.value = fmtN(s); }
+      };
+      f.elements.kas.addEventListener('change', function () { sel = []; fillDst(); upd(true); });
       fillDst(dst0); upd(true);
     }
   });
 }
 A['stor-save'] = function (btn) {
   var f = $('#stor-form'); if (!f.reportValidity()) return;
-  var d = fv(f);
+  var d = fv(f), ids = $$('#stor-bk input:checked').map(function (c) { return c.value; });
+  if ((d.kas === 'Hiace' || d.kas === 'Elf') && !ids.length) { toast('Pilih booking yang uangnya disetor', 'err'); return; }
   busy(btn, async function () {
-    var r = await api('keuangan.save', { record: { id: d.id, jenis: 'Setoran', tanggal: d.tanggal, nominal: d.nominal, metode: d.metode, keterangan: d.keterangan, admin: d.admin, kas: d.kas, kasTujuan: d.kasTujuan } });
+    var r = await api('keuangan.save', { record: { bookingIds: ids, id: d.id, jenis: 'Setoran', tanggal: d.tanggal, nominal: d.nominal, metode: d.metode, keterangan: d.keterangan, admin: d.admin, kas: d.kas, kasTujuan: d.kasTujuan } });
     merge(r); closeModal(); renderPage(); toast('Setoran tercatat');
   });
 };
